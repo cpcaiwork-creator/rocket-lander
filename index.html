@@ -1,0 +1,2024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Rocket Lander</title>
+<meta name="claude:search" content="A 2D rocket landing simulator. Place the rocket and a landing pad anywhere, set thrust, weight, wind and planet, then watch an AI fly hundreds of test flights with gravity, wind gusts, engine steering and side thrusters until it learns to land on the target. Realistic dusk launch site with a steel booster, flame, landing legs and a pad on the ground or on a tower.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0f1c;--panel:#111827;--line:#263045;--ink:#eef2f8;--dim:#93a0b8;--acc:#ff8a1f;--ok:#3fd17a;--bad:#ff4d4d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;
+  user-select:none;-webkit-user-select:none}
+#app{display:flex;flex-direction:column;height:100%}
+#stage{position:relative;flex:1;min-height:200px}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#panel{background:var(--panel);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  display:grid;gap:8px;width:100%}
+#panel>*{max-width:900px;width:100%;margin:0 auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;background:#0b1220;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:1 1 220px}
+.seg button{flex:1;border:0;background:none;color:var(--dim);font:600 14px Barlow,sans-serif;padding:9px 6px;min-height:40px}
+.seg button.on{background:#24324d;color:#fff}
+.sl{display:grid;grid-template-columns:62px minmax(0,1fr) 82px;align-items:center;gap:8px}
+.sl label{color:var(--dim);font-weight:600}
+.sl output{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+#twr{font-size:13px;color:var(--dim)}
+#twr.warn{color:var(--bad);font-weight:700}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns button{flex:1 1 40%}
+.btns button{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#1b2538;color:#fff;font:700 16px Barlow,sans-serif}
+.btns button:disabled{opacity:.4}
+.btns button.main{background:linear-gradient(180deg,#ffb347,#ff7a18);color:#1d0f00;border:0;box-shadow:0 4px 18px rgba(255,130,30,.35)}
+button:focus-visible{outline:2px solid #9fc3ff;outline-offset:2px}
+#hint{position:absolute;left:0;right:0;top:8px;text-align:center;font-weight:600;font-size:14px;color:#dfe6f3;text-shadow:0 1px 4px #000;pointer-events:none}
+#banner{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:8px 18px;border-radius:24px;font-weight:800;font-size:18px;
+  background:rgba(0,0,0,.6);backdrop-filter:blur(4px);white-space:nowrap;pointer-events:none}
+#banner small{display:block;font-weight:500;font-size:13px;opacity:.85;text-align:center}
+#det{position:absolute;right:66px;top:8px;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.45);color:#fff;font:700 14px Barlow,sans-serif}
+#det.on{background:#24324d}
+#speed{position:absolute;right:10px;top:8px;min-width:48px;min-height:40px;border-radius:20px;border:1px solid rgba(255,255,255,.3);
+  background:rgba(0,0,0,.45);color:#fff;font:700 14px Barlow,sans-serif}
+.hidden{display:none!important}
+#air.dim{opacity:.45}
+#more{margin-top:4px}
+#more summary{cursor:pointer;color:#ffb347;font-weight:700;min-height:36px;display:flex;align-items:center}
+.sub2{color:var(--dim);font-size:12px;font-weight:700;margin:8px 0 2px}
+#modes{flex:1 1 100%}
+#modes button{min-height:38px;font-size:13px}
+.ex{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 10px;margin-top:4px}
+.ex label{display:grid;grid-template-columns:minmax(0,1fr) 70px 30px;align-items:center;gap:6px;color:var(--dim);font-size:13px;font-weight:600}
+.ex input{width:100%;font:700 16px Barlow,sans-serif;padding:6px;border-radius:8px;border:1px solid var(--line);background:#0b1220;color:#fff;text-align:right}
+.ex span{font-size:12px}
+.exn{font-size:12px;color:var(--dim);margin-top:6px}
+#setup{max-height:52vh;overflow:auto}
+#pilot{position:absolute;left:0;right:0;bottom:calc(10% + 6px);display:flex;justify-content:space-between;align-items:flex-end;padding:0 12px;pointer-events:none}
+#lean{display:flex;gap:10px;pointer-events:auto}
+#lean button{width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(10,16,30,.6);color:#fff;font-size:24px;touch-action:none}
+#lean button.on{background:rgba(255,110,150,.55)}
+#thrBox{pointer-events:auto;text-align:center}
+#thrBar{position:relative;width:58px;height:min(220px,34vh);border-radius:14px;border:1px solid rgba(255,255,255,.35);background:rgba(10,16,30,.6);overflow:hidden;touch-action:none}
+#thrFill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,#ff7a18,#ffd23f)}
+#thrMin{position:absolute;left:0;right:0;bottom:40%;border-top:1px dashed rgba(255,255,255,.6)}
+#thrTxt{font-weight:800;margin-top:4px;text-shadow:0 1px 3px #000}
+#ver{position:absolute;right:8px;bottom:4px;font-size:10px;opacity:.4;pointer-events:none}
+#report{position:absolute;inset:8px;overflow:auto;background:rgba(10,14,26,.94);border:1px solid var(--line);border-radius:16px;padding:14px 14px 18px;backdrop-filter:blur(6px)}
+#report h2{margin:0;font-size:22px;line-height:1.1}
+#report h3{margin:16px 0 6px;font-size:13px;color:var(--dim);font-weight:700;letter-spacing:.3px}
+#report .sub{color:var(--dim);font-size:13px;margin-top:3px}
+#report .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+#report .cell{background:#151d2e;border-radius:10px;padding:7px 10px}
+#report .cell b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+#report .cell span{font-size:12px;color:var(--dim)}
+#report .chk{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #1d263a;font-size:14px}
+#report .chk i{font-style:normal;font-weight:700}
+#report ul{margin:4px 0 0;padding-left:18px}
+#report li{margin:4px 0;font-size:14px}
+#report svg{width:100%;height:auto;background:#121a2a;border-radius:10px;display:block}
+#report .x{position:absolute;top:10px;right:10px;min-width:40px;min-height:40px;border-radius:20px;border:1px solid var(--line);background:#1b2538;color:#fff;font:700 16px Barlow,sans-serif}
+#report table.pk{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+#report .pk th,#report .pk td{padding:6px 4px;border-bottom:1px solid #1d263a;text-align:right}
+#report .pk th:first-child,#report .pk td:first-child{text-align:left;color:var(--dim)}
+#report .pk tr.tot td{font-weight:800;font-size:17px;border-bottom:0}
+#report .leg{font-size:12px;color:var(--dim);margin-top:4px}
+@media (min-width:700px){ #banner{top:14px} }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="hint">Tap to place the rocket</div>
+    <div id="banner" class="hidden"></div>
+    <button id="speed" class="hidden">1×</button>
+    <button id="det" class="hidden">Details</button>
+    <div id="report" class="hidden"></div>
+    <div id="pilot" class="hidden">
+      <div id="lean"><button id="leanL" aria-label="Lean left">◀</button><button id="leanR" aria-label="Lean right">▶</button></div>
+      <div id="thrBox"><div id="thrBar"><div id="thrFill"></div><div id="thrMin"></div></div><div id="thrTxt">0%</div></div>
+    </div>
+    <div id="ver">v28</div>
+  </div>
+  <div id="panel">
+    <div id="setup">
+      <div class="row" style="margin-bottom:6px">
+        <div class="seg" id="tool"><button data-t="rocket" class="on">Move rocket</button><button data-t="pad">Move target</button></div>
+        <div class="seg" id="planet"><button data-p="earth" class="on">Earth</button><button data-p="mars">Mars</button><button data-p="moon">Moon</button></div>
+      </div>
+      <div class="sl"><label for="thrust">Thrust</label><input id="thrust" type="range" min="100" max="2000" step="10" value="600"><output id="thrustV"></output></div>
+      <div class="sl"><label for="mass">Weight</label><input id="mass" type="range" min="5" max="80" step="1" value="28"><output id="massV"></output></div>
+      <div class="sl"><label for="wind">Wind</label><input id="wind" type="range" min="-30" max="30" step="1" value="8"><output id="windV"></output></div>
+      <div id="twr"></div>
+      <div class="sl"><label for="prac">Practice</label><input id="prac" type="range" min="0" max="200" step="1" value="0"><output id="pracV"></output></div>
+      <details id="more"><summary>More settings</summary>
+        <div class="seg" id="fins" style="margin:6px 0"><button data-f="1" class="on">Grid fins on</button><button data-f="0">Grid fins off</button></div>
+        <div class="sub2">Start in the air (place the rocket above the ground)</div>
+      <button id="f9" class="main" style="margin:4px 0 6px;min-height:36px;width:100%">Falcon 9 return: 70 km up, 1,300 m/s</button>
+      <div class="sl"><label for="hgt">Height</label><input id="hgt" type="range" min="0" max="1000" step="1" value="0"><output id="hgtV"></output></div>
+      <div id="air">
+      <div class="sl"><label for="v0">Speed</label><input id="v0" type="range" min="0" max="2500" step="10" value="0"><output id="v0V"></output></div>
+      <div class="sl"><label for="dir">Heading</label><input id="dir" type="range" min="-180" max="180" step="5" value="180"><output id="dirV"></output></div>
+      <div class="sl"><label for="tilt">Tilt</label><input id="tilt" type="range" min="-90" max="90" step="1" value="0"><output id="tiltV"></output></div>
+      </div>
+      <div id="exact"><div class="sub2">Type exact numbers</div>
+        <div class="ex">
+          <label>Rocket distance<input id="nRx" type="number" inputmode="decimal" step="1"><span>m</span></label>
+          <label>Rocket height<input id="nRy" type="number" inputmode="decimal" step="1"><span>m</span></label>
+          <label>Target distance<input id="nPx" type="number" inputmode="decimal" step="1"><span>m</span></label>
+          <label>Target height<input id="nPy" type="number" inputmode="decimal" step="1"><span>m</span></label>
+          <label>Start speed<input id="nV" type="number" inputmode="decimal" step="1"><span>m/s</span></label>
+          <label>Heading<input id="nD" type="number" inputmode="decimal" step="5"><span>°</span></label>
+          <label>Tilt<input id="nT" type="number" inputmode="decimal" step="1"><span>°</span></label>
+          <label>Thrust<input id="nTh" type="number" inputmode="decimal" step="10"><span>kN</span></label>
+          <label>Weight<input id="nM" type="number" inputmode="decimal" step="1"><span>t</span></label>
+          <label>Wind<input id="nW" type="number" inputmode="decimal" step="1"><span>m/s</span></label>
+        </div>
+        <div class="exn">Distances are from the left edge (0–300 m). Height 0 = on the ground. Heading: 0° up, 90° right, 180° down, −90° left. Wind: minus = blowing left.</div>
+      </div>
+      </details>
+    </div>
+    <div class="btns">
+      <div class="seg" id="modes"><button data-m="solo" class="on">Solo</button><button data-m="pk">Blue vs Gold</button><button data-m="math">Math</button><button data-m="trio">3-way</button></div>
+      <button id="learn" class="main">Start</button>
+      <button id="pk" class="hidden"></button><button id="human" class="hidden"></button><button id="eco" class="hidden"></button><button id="smooth" class="hidden"></button><button id="math" class="hidden"></button><button id="trio" class="hidden"></button>
+      <button id="rep" class="hidden">Report</button>
+      <button id="again" class="hidden">Fly again</button>
+      <button id="edit" class="hidden">Change setup</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+// =================== constants (SI units: m, s, kg, N) ===================
+const DT = 0.02, MAX_T = 600, SKY = 70000; // sky: rocket can start up to 70 km high (where Falcon 9 boosters start falling back)
+const LEG_Y = -4.6, LEG_X = 3.2;          // leg tips relative to centre of mass
+const ENG_ARM = 4.0;                      // engine gimbal point below centre of mass
+const GIMBAL_MAX = 7 * Math.PI / 180, GIMBAL_RATE = 25 * Math.PI / 180;
+const RCS_F = 12000, RCS_ARM = 5.6;       // side thrusters near the top
+const FIN_A = 4.5, FIN_K = 3.0, FIN_ARM = 5.6, FIN_MAX = 20 * Math.PI / 180, FIN_RATE = 90 * Math.PI / 180; // 4 grid fins near the top
+const MIN_THR = 0.4, ISP = 282, FUEL_FRAC = 0.25;
+const PAD_W = 16;
+const PLANETS = {
+  earth:{g:9.81, rho:1.2},
+  mars:{g:3.71, rho:0.02},
+  moon:{g:1.62, rho:0},
+};
+const PTS = [ // collision points (local x, y); first two are legs
+  [-LEG_X, LEG_Y], [LEG_X, LEG_Y], [0, -4.4], [-1.1, -3.6], [1.1, -3.6], [-1.1, 6], [1.1, 6], [0, 7.6]
+];
+
+// =================== seeded random ===================
+function rng(seed){ let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const gauss = r => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(6.2831853 * r());
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+// =================== world ===================
+const cfg = { planet:'earth', thrust:600, mass:28, wind:8, v0:0, dir:180, tilt:0, prac:0, start:{x:40, y:0}, pad:{x:240, y:0} };
+
+function surface(env, x){ return Math.abs(x - env.pad.x) <= PAD_W / 2 ? env.pad.y : 0; }
+
+function makeEnv(seed){
+  const pl = PLANETS[cfg.planet], r = rng(seed);
+  const m0 = cfg.mass * 1000;
+  const ph = [r()*6.28, r()*6.28, r()*6.28, r()*6.28];
+  const tv = 1 + 0.03 * (2 * r() - 1); // real engines vary by a few percent from flight to flight
+  return { g:pl.g, rho:pl.rho, T:cfg.thrust * 1000 * tv, m0, dry:m0 * (1 - FUEL_FRAC), fuel0:m0 * FUEL_FRAC,
+    wind: pl.rho ? cfg.wind : 0, gust: pl.rho ? 0.35 * Math.abs(cfg.wind) + 1.2 : 0,
+    ph,
+    fins: cfg.fins !== false, start:{...cfg.start}, pad:{...cfg.pad, w:PAD_W}, v0:cfg.v0, dir:cfg.dir * Math.PI / 180, tilt:cfg.tilt * Math.PI / 180 };
+}
+function windAt(env, t, h){
+  if (!env.rho) return 0;
+  const prof = Math.pow(clamp(h, 1, 300) / 10, 0.14);
+  const g = env.gust * (0.6*Math.sin(0.31*t + env.ph[0]) + 0.35*Math.sin(0.97*t + env.ph[1]) + 0.25*Math.sin(2.3*t + env.ph[2]) + 0.15*Math.sin(5.1*t + env.ph[3]));
+  return (env.wind + g) * prof;
+}
+
+// =================== the AI's flight controller (16 tunable numbers) ===================
+const PARAMS = [ // name, low, high, log-scale
+  ['margin', 3, 60, 0], ['kAlt', 0.1, 1.5, 1], ['align', 0.5, 20, 1], ['kDesc', 0.05, 0.8, 1], ['vyMin', 0.3, 3, 1],
+  ['kx', 0.03, 0.8, 1], ['vxMax', 1, 25, 1], ['kTilt', 0.005, 0.1, 1], ['tiltMax', 0.04, 0.45, 1],
+  ['kvy', 0.3, 4, 1], ['kp', 0.5, 8, 1], ['kd', 0.8, 8, 1], ['clear', 1, 25, 1],
+  ['coastH', 30, 60000, 1], ['airK', -0.25, 0.25, 0], ['airX', 0.003, 0.3, 1], // free dials for high falls: engine off above this height; lean while falling
+];
+// Gold AI: same body, different brain. It brakes late, like a real "suicide burn",
+// and aims sideways by time-to-go instead of by distance.
+const PARAMS_B = [
+  ['margin', 3, 60, 0], ['kAlt', 0.1, 1.5, 1], ['align', 0.5, 20, 1], ['brake', 0.15, 0.9, 0], ['vyLand', 0.3, 2.5, 1],
+  ['tgo', 0.8, 8, 1], ['vxMax', 1, 25, 1], ['kTilt', 0.005, 0.1, 1], ['tiltMax', 0.04, 0.45, 1],
+  ['kvy', 0.3, 4, 1], ['kp', 0.5, 8, 1], ['kd', 0.8, 8, 1], ['clear', 1, 25, 1],
+  ['coastH', 30, 60000, 1], ['airK', -0.25, 0.25, 0], ['airX', 0.003, 0.3, 1],
+];
+// Blue and Gold get no physics help for high falls, only two dials they must discover by practice:
+// keep the engine off while falling above "coastH", and lean by "airK" (either way!) toward the pad meanwhile.
+function freeFall(p, s, env, h, dx){
+  if (!(s.vy < 0 && h > p.coastH)) return null;
+  const tilt = clamp(p.airK * (p.airX * dx - s.vx), -0.35, 0.35);
+  return { thr: 0, alpha: p.kp * (tilt - s.a) - p.kd * s.w };
+}
+// Smooth AI: picks a whole route. A few dials shape a gentle curve from the start to a "gate" above the target,
+// then it drops straight down. It keeps the shortest, calmest route that lands.
+const PARAMS_S = [
+  ['gH', 8, 140, 0], ['bend', -1, 1, 0], ['bAt', 0.15, 0.85, 0], ['speed', 3, 50, 1], ['look', 4, 40, 1],
+  ['brake', 0.15, 0.9, 0], ['vyLand', 0.3, 2.5, 1], ['tgo', 0.8, 8, 1], ['vxMax', 1, 25, 1], ['kTilt', 0.005, 0.1, 1],
+  ['tiltMax', 0.04, 0.45, 1], ['kvy', 0.3, 4, 1], ['kp', 0.5, 8, 1], ['kd', 0.8, 8, 1], ['kBack', 0, 1.5, 0],
+];
+function tableFor(kind){ return kind === 'P' ? [] : kind === 'E' ? PARAMS_EM : kind === 'S' ? PARAMS_S : kind === 'B' ? PARAMS_B : kind === 'R' ? PARAMS_R : PARAMS; }
+function decode(u, kind){
+  const tbl = kind === 'P' && u && u.length ? PARAMS_EM : tableFor(kind), p = { ctrl: kind === 'P' || kind === 'E' ? controlP : kind === 'S' ? controlS : kind === 'B' ? controlB : kind === 'R' ? controlR : control };
+  tbl.forEach(([n, lo, hi, lg], i) => p[n] = lg ? lo * Math.pow(hi / lo, u[i]) : lo + (hi - lo) * u[i]);
+  return p;
+}
+// Your route AI: follows the route you drew (looks ahead along it), then lands like Blue.
+const PARAMS_R = [
+  ['speed', 2, 25, 1], ['look', 3, 40, 1], ['endLen', 5, 60, 1], ['kDesc', 0.05, 0.8, 1], ['vyMin', 0.3, 3, 1],
+  ['kx', 0.03, 0.8, 1], ['vxMax', 1, 25, 1], ['kTilt', 0.005, 0.1, 1], ['tiltMax', 0.04, 0.45, 1],
+  ['kvy', 0.3, 4, 1], ['kp', 0.5, 8, 1], ['kd', 0.8, 8, 1], ['kBack', 0, 1.5, 0],
+];
+let ROUTE = null; // {pts:[[x,y]...], cum:[arc length], len}
+function setRoute(pts){
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  ROUTE = pts.length > 1 ? { pts, cum, len: cum[cum.length - 1] } : null;
+}
+function makeRoute(pts){
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, cum, len: cum[cum.length - 1] };
+}
+function routeAt(d, R = ROUTE){ // point at arc length d
+  const c = R.cum; d = clamp(d, 0, R.len);
+  let i = 1; while (i < c.length - 1 && c[i] < d) i++;
+  const t = (d - c[i - 1]) / Math.max(1e-6, c[i] - c[i - 1]), a = R.pts[i - 1], b = R.pts[i];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+function routeNearest(x, y, from, R = ROUTE){ // search forward from the last index
+  const P = R.pts; let best = from, bd = 1e18;
+  for (let i = Math.max(0, from - 2); i < Math.min(P.length, from + 40); i++){
+    const d = (P[i][0] - x) ** 2 + (P[i][1] - y) ** 2; if (d < bd){ bd = d; best = i; }
+  }
+  return [best, Math.sqrt(bd)];
+}
+function controlR(p, s, env){
+  const ca = Math.cos(s.a), legY = s.y + LEG_Y * ca, dx = env.pad.x - s.x, h = legY - env.pad.y;
+  const [ni, dev] = routeNearest(s.x, legY, s.ri || 0); s.ri = ni;
+  s.dev = (s.dev || 0) + dev; s.devN = (s.devN || 0) + 1;
+  if (!s.committed && ROUTE.len - ROUTE.cum[ni] < p.endLen && Math.abs(dx) < 30 && h > -1) s.committed = true;
+  let vxDes, vyDes;
+  if (s.committed){
+    vyDes = -(p.vyMin + p.kDesc * Math.max(h, 0));
+    vxDes = clamp(p.kx * dx, -p.vxMax, p.vxMax);
+  } else {
+    const [tx, ty] = routeAt(ROUTE.cum[ni] + p.look);
+    const ex = tx - s.x, ey = ty - legY, n = Math.hypot(ex, ey) || 1;
+    const np = ROUTE.pts[ni]; // pull back toward the route when blown off it
+    vxDes = clamp(ex / n * p.speed + p.kBack * 0.3 * (np[0] - s.x), -p.vxMax, p.vxMax);
+    vyDes = clamp(ey / n * p.speed + p.kBack * 0.3 * (np[1] - legY), -12, 14);
+  }
+  let tiltDes = aeroTilt(clamp(p.kTilt * (vxDes - s.vx), -p.tiltMax, p.tiltMax), s, env);
+  if (s.committed && h < 4) tiltDes *= clamp(h / 4, 0, 1);
+  const m = env.dry + s.fuel;
+  const thr = m * (env.g + p.kvy * (vyDes - s.vy)) / Math.max(ca, 0.5) / env.T;
+  return { thr, alpha: p.kp * (tiltDes - s.a) - p.kd * s.w };
+}
+// You: throttle bar + lean buttons. A fly-by-wire computer keeps the rocket at the lean you hold.
+const pilot = { thr: 0, lean: 0 };
+function humanCtrl(p, s, env){
+  const tiltDes = pilot.lean * 0.35;
+  return { thr: pilot.thr, alpha: 3 * (tiltDes - s.a) - 3.2 * s.w };
+}
+function smoothRoute(p, env){ // the route this pilot's dials describe
+  const x0 = env.start.x, y0 = env.start.y + 0.1, gx = env.pad.x, gy = env.pad.y + p.gH;
+  const dx = gx - x0, dy = gy - y0, L = Math.hypot(dx, dy) || 1;
+  const cx = x0 + dx * p.bAt - dy / L * p.bend * 0.5 * L, cy = y0 + dy * p.bAt + dx / L * p.bend * 0.5 * L;
+  const pts = [];
+  for (let i = 0; i <= 24; i++){ const t = i / 24, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
+    pts.push([a * x0 + b * cx + c * gx, Math.max(env.pad.y + 2, a * y0 + b * cy + c * gy)]); }
+  return makeRoute(pts);
+}
+function controlS(p, s, env){
+  if (!s.rt) s.rt = smoothRoute(p, env);
+  const R = s.rt, ca = Math.cos(s.a), legY = s.y + LEG_Y * ca, dx = env.pad.x - s.x, h = legY - env.pad.y;
+  const m = env.dry + s.fuel, aUp = env.T / m - env.g;
+  const [ni] = routeNearest(s.x, legY, s.ri || 0, R); s.ri = ni;
+  if (!s.committed && h > -1 && ((R.len - R.cum[ni] < 6 && Math.abs(dx) < 25) || (Math.abs(dx) < 4 && h < p.gH + 5))) s.committed = true;
+  let vxDes, vyDes, ff = 0;
+  if (s.committed){
+    vyDes = aUp > 0 ? -Math.sqrt(p.vyLand * p.vyLand + 2 * p.brake * aUp * Math.max(h, 0)) : -p.vyLand;
+    vxDes = clamp(dx / p.tgo, -p.vxMax, p.vxMax);
+    ff = aUp > 0 && h > 0.5 && s.vy < -p.vyLand ? p.brake * aUp : 0;
+  } else {
+    const [tx, ty] = routeAt(R.cum[ni] + p.look, R);
+    const ex = tx - s.x, ey = ty - legY, n = Math.hypot(ex, ey) || 1, np = R.pts[ni];
+    const vm = Math.max(p.vxMax, p.speed);
+    vxDes = clamp(ex / n * p.speed + p.kBack * 0.3 * (np[0] - s.x), -vm, vm);
+    vyDes = clamp(ey / n * p.speed + p.kBack * 0.3 * (np[1] - legY), -p.speed - 5, 14);
+    if (!s.lifted) vyDes = Math.max(vyDes, 5); // lift off first
+  }
+  const tiltDes0 = aeroTilt(clamp(p.kTilt * (vxDes - s.vx), -p.tiltMax, p.tiltMax), s, env);
+  const tiltDes = s.committed && h < 4 ? tiltDes0 * clamp(h / 4, 0, 1) : tiltDes0;
+  const thr = m * (env.g + ff + p.kvy * (vyDes - s.vy)) / Math.max(ca, 0.5) / env.T;
+  return { thr, alpha: p.kp * (tiltDes - s.a) - p.kd * s.w };
+}
+// ===== Math pilot: no practice at all. Like Falcon 9's guidance computer, it works out the answer from physics
+// every 1/50 s: how high it must start the landing burn to stop exactly at the pad, where it will come down if it
+// keeps falling, and how to lean to fix that. Phases: hop (from the ground) -> coast (engine off, steer with air)
+// -> boostback (short burn if the air can't fix the miss) -> landing burn (just strong enough to stop at the pad).
+// Eco AI = the Math pilot's calculations + practice. These are the Math pilot's own rule-of-thumb numbers;
+// each range's middle is exactly the Math pilot's value, so Eco starts as the Math pilot and practice nudges them
+// toward whatever lands on the least fuel.
+const PARAMS_EM = [ // name, low, high, log, label for the report
+  ['ign', 0.45, 0.98, 0, 'Landing burn starts when stopping needs'], ['curve', 0.45, 0.95, 0, 'Braking strength'],
+  ['rise', 0.05, 0.45, 0, 'Hop height for the distance'], ['rise0', 5, 35, 0, 'Lowest hop height'],
+  ['hopT', 0.15, 0.45, 0, 'Hop lean'], ['side', 0.3, 0.9, 0, 'Sideways braking used'], ['kx', 0.6, 1.8, 0, 'Sideways steering gain'],
+  ['vLand', 0.3, 1.8, 0, 'Touchdown speed'], ['boostK', 0.4, 1.2, 0, 'Trust in air steering'], ['aero', 0.01, 0.05, 0, 'Air steering gain'],
+  ['reach', 0, 2, 0, 'Hop overshoot time'], ['gmax', 10, 90, 0, 'Hardest braking allowed'], ['stopM', 0, 80, 0, 'Spare height when braking from high'], ['hiH', 60, 4000, 1, 'Switch to the landing curve below'],
+];
+const MATH_P = Object.fromEntries(PARAMS_EM.map(([n, lo, hi]) => [n, (lo + hi) / 2]));
+MATH_P.gmax = 25; MATH_P.ign = 0.7; MATH_P.stopM = 0; MATH_P.vLand = 1.2; MATH_P.hiH = 60; // the Math pilot keeps a fixed safe limit; Eco may learn to brake harder (shorter burn = less fuel lost to gravity)
+const MATH = { kind: 'P', best: { u: [] }, history: [], flights: 0, landed: 0, kinds: {}, gen: 0 };
+// The Math pilot's look-ahead: integrate the physics forward (gravity + air drag in thinning air) from right now.
+// burn = false: where will it come down if the engine stays off?  burn = true: if it lit the landing burn right now,
+// at what height above the pad would it have slowed to touchdown speed?
+function lookAhead(env, s, m, burnA, vLand, burn){
+  let x = s.x, y = s.y + LEG_Y, vx = s.vx, vy = s.vy, t = 0;
+  const area = 6 + (env.fins ? FIN_A : 0);
+  while (t < 900){
+    const h = y - env.pad.y, V = Math.hypot(vx - env.wind, vy) || 1e-6;
+    if (burn ? vy >= -vLand || h <= 0 : h <= 0) break;
+    const dt = clamp(Math.abs(h) / Math.max(1, -vy) / 40, 0.01, 0.5);
+    const rho = env.rho * Math.exp(-Math.max(0, y) / 8500), D = 0.5 * rho * V * V * area / m;
+    let ax = -D * (vx - env.wind) / V, ay = -env.g - D * vy / V;
+    if (burn){ const sp = Math.hypot(vx, vy) || 1; ax -= burnA * vx / sp; ay -= burnA * vy / sp; }
+    vx += ax * dt; vy += ay * dt; x += vx * dt; y += vy * dt; t += dt;
+  }
+  return { x, h: y - env.pad.y, t };
+}
+function controlP(p, s, env){
+  const ca = Math.cos(s.a), legY = s.y + LEG_Y * ca, dx = env.pad.x - s.x, h = legY - env.pad.y, g = env.g;
+  const m = env.dry + s.fuel, aMax = env.T * 0.97 / m, aNet = aMax - g;        // plan with 3% spare thrust
+  const V = Math.hypot(s.vx, s.vy), rho = env.rho * Math.exp(-Math.max(0, s.y) / 8500);
+  const k = p.ign === undefined ? MATH_P : p, vLand = k.vLand;
+  const fallT = (vy, hh) => (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * Math.max(hh, 0)))) / g; // engine off, time to reach pad height
+  if (!s.ph){
+    // need a hop? (on the ground, or below / beside the target with nowhere to fall to)
+    const miss = Math.abs(s.x + s.vx * fallT(s.vy, h) - env.pad.x);   // where it would land if it just fell
+    s.ph = Math.abs(dx) > PAD_W / 2 - 3 && (!s.lifted || h < 3 || miss > 15 + 0.3 * h) ? 'hop' : 'coast';
+    s.hopRise = Math.max(k.rise0, Math.abs(dx) * k.rise) + Math.max(0, env.pad.y - legY);
+    s.ignH = null; s.boosts = 0; s.coastT = 0;
+  }
+  let ax = 0, ay = 0, tilt = 0, thr = 0, tMax = 0.45; // side thrusters are weak, so never lean far over
+  if (s.ph === 'hop'){
+    // burn up and toward the pad until, with the engine off, the arc would come down on the pad and high enough
+    const apex = legY + Math.max(0, s.vy) ** 2 / (2 * g), xLand = s.x + s.vx * (fallT(s.vy, h) + k.reach);
+    const reach = Math.sign(dx) * (xLand - env.pad.x) > -1, high = apex - env.pad.y >= s.hopRise;
+    if (reach && high) s.ph = 'coast';
+    else { const ang = reach ? 0 : high ? 0.45 : k.hopT; tilt = Math.sign(dx) * ang; thr = 1; }
+  }
+  // the burn needed to stop 1.5 m above the pad, then step down gently
+  const hb = Math.max(h - 1.5, 0.3);
+  const aReq = s.vy < -vLand ? (s.vy * s.vy - vLand * vLand) / (2 * hb) : 0;
+  if (s.ph === 'coast' || s.ph === 'boost'){
+    // sideways speed the landing burn can still kill before reaching the pad: v = √(2·a·distance)
+    const aHb = k.side * (g + k.ign * Math.max(aNet, 0)) * Math.tan(0.25);
+    const vxProf = Math.sign(dx) * Math.sqrt(2 * aHb * Math.abs(dx));
+    const sideT = Math.abs(s.vx - vxProf) / aHb + 1.5;                       // seconds of burn needed to fix sideways speed
+    // start the landing burn when it takes ~70% of full thrust to stop in time, or earlier if sideways speed needs it
+    // (fast and high: also check with the look-ahead, because air drag will do much of the braking first)
+    let ign = s.vy < 0 && aNet > 0 && (aReq >= Math.min(k.ign * aNet, k.gmax) || (h < 400 && fallT(s.vy, h) < sideT));
+    if (ign && V > 60 && h > 60){
+      if (!s.nextCheck || s.t >= s.nextCheck){
+        s.stopH = lookAhead(env, s, m, g + Math.min(k.ign * aNet, k.gmax), vLand, true).h; s.nextCheck = s.t + (s.stopH > 2000 ? 1 : 0.1);
+      }
+      ign = s.stopH <= k.stopM + 1.5 + 0.01 * V;
+    }
+    if (ign){ s.ph = 'land'; s.ignH = h; }
+    else {
+      let tFall = fallT(s.vy, h), vxDes = Math.abs(vxProf) < Math.abs(dx / Math.max(1, tFall)) ? vxProf : dx / Math.max(1, tFall);
+      if (h > 400 && rho){ // high up the air changes the path a lot: aim with the look-ahead instead
+        if (!s.nextFall || s.t >= s.nextFall){ s.fall = lookAhead(env, s, m, 0, vLand, false); s.nextFall = s.t + 0.5; }
+        tFall = s.fall.t; vxDes = s.vx - (s.fall.x - env.pad.x) / Math.max(5, tFall);
+      }
+      const err = vxDes - s.vx, need = Math.abs(err) / Math.max(1, tFall);
+      // what the air can do at 0.3 rad lean; high up, count on the thicker air it is falling into (10 km and below)
+      const rhoAhead = env.rho * Math.exp(-Math.min(Math.max(0, s.y), 10000) / 8500);
+      const airAcc = env.fins && rho ? 0.5 * rhoAhead * Math.min(V, 600) ** 2 * 24 * Math.sin(0.3) / m : 0;
+      if (s.ph === 'coast' && s.vy < 0 && Math.abs(s.a) < 0.2 && s.fuel > 0.5 * env.fuel0 && need > k.boostK * airAcc + 0.4 && Math.abs(err) > 3){ s.ph = 'boost'; s.boosts++; }
+      if (s.ph === 'boost' && (Math.abs(err) < 0.8 || need < 0.5 * airAcc)) s.ph = 'coast';
+      if (s.ph === 'boost'){ ax = clamp(err / 0.8, -aMax * 0.9, aMax * 0.9); ay = Math.max(g * 0.3, Math.abs(ax) / Math.tan(0.45)); } // boostback burn
+      else { s.coastT += DT; tilt = aeroTilt(clamp(k.aero * err, -0.35, 0.35), s, env); }
+    }
+  }
+  if (s.ph === 'land' && V > 60 && h > k.hiH){
+    // still fast and high: burn straight against the motion, and keep checking with the look-ahead.
+    // If air drag alone will now do enough of the braking, cut the engine again and coast (saves fuel).
+    const burnA = g + Math.min(k.ign * aNet, k.gmax);
+    if (!s.nextCheck || s.t >= s.nextCheck){ s.stopH = lookAhead(env, s, m, burnA, vLand, true).h; s.nextCheck = s.t + 0.1; }
+    if (s.stopH > k.stopM + 25 + 0.02 * V) s.ph = 'coast';
+    else {
+      ax = -burnA * s.vx / V; ay = -burnA * s.vy / V; if (s.vy > 0) ay = g;
+      // also steer toward the pad during this burn, so it doesn't arrive beside it and have to slide over at the end
+      const tgo = Math.max(1, -s.vy / Math.max(1, burnA - g)), vxAim = clamp(dx / tgo, -40, 40);
+      ax += clamp(k.kx * (vxAim - s.vx), -0.3 * burnA, 0.3 * burnA);
+    }
+  } else if (s.ph === 'land'){
+    // follow the braking curve: the speed you can still stop from at 70% thrust, shrinking to a gentle 1.2 m/s at the pad
+    const over = Math.abs(dx) < PAD_W / 2 - LEG_X - 1.5; // both legs safely on the pad
+    let vyT = -Math.sqrt(vLand * vLand + 2 * Math.min(k.curve * Math.max(aNet, 0.5), k.gmax) * Math.max(h - 1.5, 0));
+    if (!over && h < 10) vyT = Math.max(vyT, 0.6 * (6 - h)); // not over the pad yet: don't sink below 6 m above it
+    if (over && h < 4 && Math.abs(s.vx) > 0.8) vyT = Math.max(vyT, -0.3);           // still sliding: pause just above the pad
+    const aDragUp = (s.dragF || 0) / m * Math.max(0, -s.vy) / Math.max(1, V); // air drag already braking
+    ay = g + (s.vy < -vLand && h > 1.5 && (over || h > 10) ? Math.max(0, aReq - aDragUp) : 0) + 2 * (vyT - s.vy);
+    // sideways: follow a speed that shrinks to zero exactly at the pad (√(2·a·d)), and to zero near the ground
+    ay = Math.max(ay, 0.2 * g);
+    const aH = k.side * Math.min(ay, 1.5 * g) * Math.tan(0.25); // plan sideways moves on near-hover thrust, not the brief hard braking
+    let vxDes = Math.sign(dx) * Math.min(Math.sqrt(2 * aH * Math.abs(dx)), Math.abs(dx) * 0.8);
+    if (h < 6 && over) vxDes = clamp(0.3 * dx, -0.6, 0.6) * Math.max(0, h - 1) / 5;
+    // the rocket takes ~0.5 s to change its lean, so steer for where its sideways speed will be by then
+    const vxSoon = h < 8 && over ? s.vx + env.T * s.thr / m * Math.sin(s.a) * 0.5 : s.vx;
+    ax = k.kx * (vxDes - vxSoon);
+    tMax = h < 6 && over ? 0.08 + 0.22 * Math.max(0, h) / 6 : 0.3;
+  }
+  if (ax || ay){
+    ax = clamp(ax, -Math.abs(ay) * Math.tan(tMax), Math.abs(ay) * Math.tan(tMax));
+    tilt = Math.atan2(ax, Math.max(0.1, ay));
+    thr = Math.hypot(ax, ay) * m / env.T;
+  }
+  const kp = thr > 0.05 ? 8 : 3, kd = thr > 0.05 ? 5 : 3.2; // the nozzle turns the rocket fast; side thrusters alone are slow
+  return { thr, alpha: kp * (tilt - s.a) - kd * s.w };
+}
+// Which way to lean to move sideways? With the engine on, the thrust pushes the way the rocket leans.
+// Falling with the engine off, the air hitting the tilted body pushes the OTHER way (like a real booster's glide),
+// so the lean must be flipped. Real Falcon 9 flight software does the same switch.
+function aeroTilt(t, s, env){
+  if (!env.rho || !env.fins) return t;
+  const V = Math.hypot(s.vx, s.vy), q = 0.5 * env.rho * V * V;
+  const air = q * 24 * (s.vy < 0 ? -1 : 1), eng = env.T * Math.max(s.thr, 0);
+  s.aeroSteer = air + eng < 0;
+  return s.aeroSteer ? -t : t;
+}
+function controlB(p, s, env){
+  const ca = Math.cos(s.a);
+  const legY = s.y + LEG_Y * ca;
+  const dx = env.pad.x - s.x;
+  const h = legY - env.pad.y;
+  const ff0 = freeFall(p, s, env, h, dx); if (ff0) return ff0;
+  const cruise = Math.min(Math.max(env.start.y, env.pad.y), env.pad.y + 300) + p.margin;
+  if (!s.committed && Math.abs(dx) < p.align && h > -1) s.committed = true;
+  const m = env.dry + s.fuel;
+  const aUp = env.T / m - env.g;
+  let vyDes;
+  if (s.committed) vyDes = aUp > 0 ? -Math.sqrt(p.vyLand * p.vyLand + 2 * p.brake * aUp * Math.max(h, 0)) : -p.vyLand;
+  else vyDes = clamp(p.kAlt * (cruise - legY), -30, 14);
+  const lateralOK = s.committed || legY > env.pad.y + p.clear || legY > cruise - 2;
+  const vxDes = lateralOK ? clamp(dx / p.tgo, -p.vxMax, p.vxMax) : 0;
+  let tiltDes = aeroTilt(clamp(p.kTilt * (vxDes - s.vx), -p.tiltMax, p.tiltMax), s, env);
+  if (s.committed && h < 4) tiltDes *= clamp(h / 4, 0, 1);
+  // feed-forward: following the braking curve needs a steady deceleration of brake × aUp
+  const ff = s.committed && aUp > 0 && h > 0.5 && s.vy < -p.vyLand ? p.brake * aUp : 0;
+  const ay = env.g + ff + p.kvy * (vyDes - s.vy);
+  const thr = m * ay / Math.max(ca, 0.5) / env.T;
+  const alpha = p.kp * (tiltDes - s.a) - p.kd * s.w;
+  return { thr, alpha };
+}
+
+function control(p, s, env){
+  const ca = Math.cos(s.a);
+  const legY = s.y + LEG_Y * ca;
+  const dx = env.pad.x - s.x;
+  const h = legY - env.pad.y;
+  const ff0 = freeFall(p, s, env, h, dx); if (ff0) return ff0;
+  const cruise = Math.min(Math.max(env.start.y, env.pad.y), env.pad.y + 300) + p.margin;
+  if (!s.committed && Math.abs(dx) < p.align && h > -1) s.committed = true;
+  let vyDes;
+  if (s.committed) vyDes = -(p.vyMin + p.kDesc * Math.max(h, 0));
+  else vyDes = clamp(p.kAlt * (cruise - legY), -30, 14);
+  const lateralOK = s.committed || legY > env.pad.y + p.clear || legY > cruise - 2;
+  const vxDes = lateralOK ? clamp(p.kx * dx, -p.vxMax, p.vxMax) : 0;
+  let tiltDes = aeroTilt(clamp(p.kTilt * (vxDes - s.vx), -p.tiltMax, p.tiltMax), s, env);
+  if (s.committed && h < 4) tiltDes *= clamp(h / 4, 0, 1);
+  const m = env.dry + s.fuel;
+  const ay = env.g + p.kvy * (vyDes - s.vy);
+  const thr = m * ay / Math.max(ca, 0.5) / env.T;
+  const alpha = p.kp * (tiltDes - s.a) - p.kd * s.w;
+  return { thr, alpha };
+}
+
+// =================== physics ===================
+function initState(env){
+  const sy = env.start.y, air = sy > surface(env, env.start.x) + 0.3;
+  const v = air ? env.v0 : 0;
+  const a0 = air ? env.tilt : 0;
+  return { x:env.start.x - LEG_Y * Math.sin(a0), y:sy - LEG_Y * Math.cos(a0), vx:v * Math.sin(env.dir), vy:v * Math.cos(env.dir), a: air ? env.tilt : 0, w:0, fuel:env.fuel0, t:0, thr:0, gim:0, rcs:0,
+    lifted: air, committed:false, done:null, windNow:0, fin:0, aFin:0 };
+}
+
+function step(env, s, p){
+  const c = p.ctrl(p, s, env);
+  let cmd = c.thr;
+  if (s.fuel <= 0 || cmd <= 0.02) cmd = 0;
+  else if (cmd < MIN_THR){ // engine can't run below its minimum: pulse it on and off instead
+    s.pwm = (s.pwm || 0) + cmd / MIN_THR;
+    if (s.pwm >= 1){ s.pwm -= 1; cmd = MIN_THR; } else cmd = 0;
+  } else cmd = Math.min(cmd, 1);
+  s.thr += (cmd - s.thr) * Math.min(1, DT / 0.06);
+  if (s.thr < 0.01) s.thr = 0;
+  const T = s.fuel > 0 ? env.T * s.thr : 0;
+  const m = env.dry + s.fuel, I = m * 10.5;
+  const hgt = s.y + LEG_Y;
+  const wv = windAt(env, s.t, hgt); s.windNow = wv;
+  const rho = env.rho * Math.exp(-Math.max(0, s.y) / 8500); // the air gets thinner higher up (about 30% thinner at 3 km)
+  // 1) grid fins first: free steering from the airflow. Strong when falling fast through thick air, useless in vacuum.
+  let finEff = 0;
+  if (env.fins && rho){
+    const ax = s.vx - wv, ay = s.vy, V = Math.hypot(ax, ay);
+    if (V > 0.5){
+      const along = ax * Math.sin(s.a) + ay * Math.cos(s.a);
+      finEff = 0.5 * rho * V * V * FIN_A * FIN_K * FIN_ARM / I * (-along / V);
+    }
+  }
+  // the flight computer also cancels the air's own turning push on the body (known from the last 1/50 s), so a lean can be held at high speed
+  const want = c.alpha - (s.aBodyAir || 0) - (s.aFinP || 0);
+  const finCmd = Math.abs(finEff) > 1e-4 ? clamp(want / finEff, -FIN_MAX, FIN_MAX) : 0;
+  s.fin += clamp(finCmd - s.fin, -FIN_RATE * DT, FIN_RATE * DT);
+  const aF = finEff * s.fin; s.aFin = aF;
+  // 2) engine nozzle (gimbal) for what the fins can't do
+  let gT = 0;
+  if (T > 1000) gT = Math.asin(clamp(-(c.alpha - aF) * I / (ENG_ARM * T), -1, 1));
+  gT = clamp(gT, -GIMBAL_MAX, GIMBAL_MAX);
+  s.gim += clamp(gT - s.gim, -GIMBAL_RATE * DT, GIMBAL_RATE * DT);
+  const aG = -(ENG_ARM * T * Math.sin(s.gim)) / I;
+  // 3) side thrusters (RCS) for whatever is left
+  const rcsA = RCS_F * RCS_ARM / I;
+  const resid = c.alpha - aG - aF;
+  s.rcs = Math.abs(resid) > Math.max(0.02, rcsA * 0.3) ? Math.sign(resid) : 0;
+  s.tq = [Math.abs(aG * I), Math.abs(aF * I), Math.abs(s.rcs * rcsA * I)]; // steering torque from nozzle, fins, RCS (N·m)
+  // forces
+  const Fx = T * Math.sin(s.a + s.gim), Fy = T * Math.cos(s.a + s.gim);
+  // air drag on the whole rocket, against its motion through the air.
+  // Seen from the side the body is ~24 m² (11 m × 2.2 m); end-on (falling straight down) the base + legs are ~6 m².
+  const ux = s.vx - wv, uy = s.vy, V = Math.hypot(ux, uy), up = [Math.sin(s.a), Math.cos(s.a)];
+  let Dx = 0, Dy = 0, aFinPassive = 0;
+  if (rho && V > 0.01){
+    const k = 0.5 * rho * V;
+    // split the airflow into along-the-body and across-the-body parts. The across part pushes on the long side (24 m²),
+    // so a tilted body is pushed sideways, not just slowed: that is lift, and it lets the rocket glide and steer with air.
+    const nr = [up[1], -up[0]], ua = ux * up[0] + uy * up[1], un = ux * nr[0] + uy * nr[1];
+    const fa = -0.5 * rho * Math.abs(ua) * ua * 6;
+    // across-the-body force: a slender-body part that grows straight with the lean (base area ~11 m²) plus cross-flow drag on the long side
+    const fn = -0.5 * rho * un * (Math.abs(ua) * 2 * 10.8 + Math.abs(un) * 24);
+    const bx = fa * up[0] + fn * nr[0], by = fa * up[1] + fn * nr[1]; // acts ~1.5 m above the centre of mass
+    s.lift = Math.abs(bx * uy - by * ux) / V;                           // the sideways (lift) part of the air force
+    Dx += bx; Dy += by;
+    let tz = 1.5 * (up[0] * by - up[1] * bx);
+    if (env.fins){                                                     // grid fin drag: always there when the fins are out
+      const fx = -k * 1.0 * FIN_A * ux, fy = -k * 1.0 * FIN_A * uy;
+      Dx += fx; Dy += fy; s.finDrag = Math.hypot(fx, fy);
+      const tf = FIN_ARM * (up[0] * fy - up[1] * fx);                  // acts at the top: keeps a falling rocket straight like a shuttlecock
+      aFinPassive = -tf / I; s.aFinP = aFinPassive;
+    } else s.finDrag = 0;
+    s.aBodyAir = -tz / I;
+  } else { s.finDrag = 0; s.aBodyAir = 0; s.aFinP = 0; }
+  s.drag = Dx; s.dragF = Math.hypot(Dx, Dy);
+  if (s.tq) s.tq[1] += Math.abs(aFinPassive * I);
+  s.fuel = Math.max(0, s.fuel - T / (ISP * 9.81) * DT);
+  if (s.lifted){ s.dvAir = (s.dvAir || 0) + s.dragF / m * DT; s.dvEng = (s.dvEng || 0) + T / m * DT;
+    s.wAbs = (s.wAbs || 0) + Math.abs(s.w) * DT; s.path = (s.path || 0) + Math.hypot(s.vx, s.vy) * DT;
+    if (s.aeroSteer && T < 1) s.airSteerT = (s.airSteerT || 0) + DT; s.thrVar = (s.thrVar || 0) + Math.abs(s.thr - (s.thrPrev || 0)); s.thrPrev = s.thr; }
+  s.t += DT;
+  if (!s.lifted){
+    if (Fy + Dy <= m * env.g){ if (s.t > (p.human ? 60 : 10)) s.done = {kind:'stuck'}; return; }
+  }
+  s.vx += (Fx + Dx) / m * DT;
+  s.vy += ((Fy + Dy) / m - env.g) * DT;
+  s.w += (aG + aF + aFinPassive + s.aBodyAir + s.rcs * rcsA) * DT;
+  s.x += s.vx * DT; s.y += s.vy * DT; s.a += s.w * DT;
+  // contact with ground / pad / tower
+  const sa = Math.sin(s.a), ca = Math.cos(s.a);
+  let legHit = 0, bodyHit = false, allClear = true;
+  for (let i = 0; i < PTS.length; i++){
+    const lx = PTS[i][0], ly = PTS[i][1];
+    const px = s.x + lx * ca + ly * sa, py = s.y - lx * sa + ly * ca;
+    const d = py - surface(env, px);
+    if (d < 0.3) allClear = false;
+    if (d <= 0){ if (i < 2) legHit++; else bodyHit = true; }
+  }
+  if (!s.lifted){ if (allClear) s.lifted = true; else return; }
+  if (legHit || bodyHit){
+    const speed = Math.hypot(s.vx, s.vy);
+    const soft = !bodyHit && s.vy > -2.5 && Math.abs(s.vx) < 1.5 && Math.abs(s.a) < 0.17 && Math.abs(s.w) < 0.35;
+    const lx1 = s.x - LEG_X * ca + LEG_Y * sa, lx2 = s.x + LEG_X * ca + LEG_Y * sa;
+    const inPad = x => Math.abs(x - env.pad.x) <= PAD_W / 2;
+    const off = Math.abs(s.x - env.pad.x), legY = s.y + LEG_Y * ca;
+    const onPadLevel = Math.abs(legY - env.pad.y) < 1.5;
+    if (soft && inPad(lx1) && inPad(lx2) && onPadLevel) s.done = {kind:'target', off, speed};
+    else if (soft && env.pad.y > 0 && (inPad(lx1) || inPad(lx2)) && onPadLevel) s.done = {kind:'crash', why:'Fell off the edge', speed, off};
+    else if (soft) s.done = {kind:'off', off, speed};
+    else s.done = {kind:'crash', speed, off,
+      why: bodyHit && speed < 3 ? 'Tipped over' : s.vy < -2.5 ? 'Hit the ground too fast' : Math.abs(s.vx) >= 1.5 ? 'Slid sideways' : 'Tipped over'};
+    return;
+  }
+  if (s.t > MAX_T) s.done = {kind:'timeout'};
+  if (s.y > SKY + 30000 || Math.abs(s.x - env.pad.x) > 150000) s.done = {kind:'timeout'};
+}
+
+function cost(env, s){
+  const d = s.done, dist = Math.hypot(s.x - env.pad.x, (s.y + LEG_Y) - env.pad.y);
+  const used = 1 - s.fuel / env.fuel0;
+  switch (d.kind){
+    case 'target': return d.off * 0.3 + used * 3 + d.speed * 0.3;
+    case 'off': return 20 + d.off;
+    case 'crash': return 40 + dist + d.speed * 1.5;
+    case 'stuck': return 400;
+    default: return 80 + dist;
+  }
+}
+
+function simulate(u, seed, trail, kind){
+  const env = makeEnv(seed), p = decode(u, kind), s = initState(env);
+  let k = 0;
+  while (!s.done){
+    step(env, s, p);
+    if (trail && (k++ % 5 === 0)) trail.push(s.x, s.y + LEG_Y);
+  }
+  if (trail) trail.push(s.x, s.y + LEG_Y);
+  let c = cost(env, s) + (s.devN ? 0.5 * s.dev / s.devN : 0);
+  // Eco AI: once it lands on target, fuel is what counts (about 10× more than for Blue)
+  // Eco AI: once it lands on target, it wants the least fuel (so air drag does the braking) and the smoothest ride
+  if (kind === 'E' && s.done.kind === 'target') c = s.done.off * 0.3 + (1 - s.fuel / env.fuel0) * 80 + s.done.speed * 0.5
+    + 3 * (s.wAbs || 0) / Math.max(1, s.t) * 10 + 0.1 * (s.thrVar || 0);
+  else if (kind === 'E') c += 40;
+  // Math pilot practises for the same points the match gives (landing, accuracy, softness, fuel)
+  if (kind === 'P'){ const q = points({ s, env }); c = 100 - (q.land + q.acc + q.soft + q.fuel) + (s.done.kind === 'target' ? 0 : cost(env, s) * 0.5); }
+  // Smooth AI: the shortest, calmest route that lands. Fuel barely matters.
+  if (kind === 'S'){
+    if (s.done.kind === 'target'){
+      const straight = Math.hypot(env.pad.x - env.start.x, env.pad.y - env.start.y) || 1;
+      c = s.done.off * 0.3 + s.done.speed * 0.5 + 15 * Math.max(0, (s.path || 0) / straight - 1)
+        + 30 * (s.wAbs || 0) / Math.max(1, s.t) + 0.1 * (s.thrVar || 0) + 5 * (1 - s.fuel / env.fuel0);
+    } else c += 40;
+  } // a fuel-hungry landing on target must still beat any miss
+  return { cost: c, kind: s.done.kind };
+}
+
+// =================== learning (cross-entropy method) ===================
+const POP = 30, ELITE = 6, SEEDS = 3, MAX_GEN = 40;
+let L = null;
+function newLearn(kind = 'A'){
+  const tbl = tableFor(kind);
+  const r = rng(Date.now() & 0xffffff);
+  return { kind, r, mean: tbl.map(() => 0.5), std: tbl.map(() => kind === 'E' ? 0.2 : 0.3), gen: 0, flights: 0, cands: [], job: 0,
+    seeds: [], trails: [], oldTrails: [], best: null, history: [], landed: 0, firstLand: 0, kinds: {} };
+}
+function startGen(Q){
+  Q.cands = [];
+  for (let i = 0; i < POP; i++){
+    const u = Q.mean.map((m, j) => clamp(m + Q.std[j] * gauss(Q.r), 0, 1));
+    Q.cands.push({ u, costs: [], kinds: [] });
+  }
+  if (Q.best) Q.cands[0] = { u: Q.best.u.slice(), costs: [], kinds: [] }; // keep the champion
+  Q.seeds = [0, 0, 0].map(() => (Q.r() * 1e9) | 0);
+  Q.job = 0;
+  Q.oldTrails = Q.trails; Q.trails = [];
+}
+function learnWork(Q, budgetMs, maxSims){
+  if (Q.kind === 'B') return climbWork(Q, budgetMs, maxSims);
+  if (Q.kind === 'P') return mathWork(Q, budgetMs, maxSims);
+  const t0 = performance.now();
+  let n = 0;
+  while (performance.now() - t0 < budgetMs && n++ < maxSims){
+    const ci = Math.floor(Q.job / SEEDS), si = Q.job % SEEDS;
+    const c = Q.cands[ci];
+    const tr = si === 0 ? [] : null;
+    const res = simulate(c.u, Q.seeds[si], tr, Q.kind);
+    c.costs.push(res.cost); c.kinds.push(res.kind);
+    if (tr) Q.trails.push({ pts: tr, kind: res.kind });
+    Q.flights++; Q.job++;
+    Q.kinds[res.kind] = (Q.kinds[res.kind] || 0) + 1;
+    if (res.kind === 'target'){ Q.landed++; if (!Q.firstLand) Q.firstLand = Q.flights; }
+    if (Q.job >= POP * SEEDS) return endGen(Q);
+  }
+  return false;
+}
+function endGen(Q){
+  for (const c of Q.cands){ c.score = Math.max(...c.costs) * 0.5 + c.costs.reduce((a, b) => a + b) / SEEDS * 0.5; c.ok = c.kinds.every(k => k === 'target'); }
+  Q.cands.sort((a, b) => a.score - b.score);
+  Q.best = Q.cands[0];
+  const el = Q.cands.slice(0, ELITE);
+  const extra = 0.08 * Math.pow(0.85, Q.gen);
+  Q.mean = Q.mean.map((m, j) => 0.25 * m + 0.75 * el.reduce((a, c) => a + c.u[j], 0) / ELITE);
+  Q.std = Q.std.map((sd, j) => { const mu = Q.mean[j]; const v = el.reduce((a, c) => a + (c.u[j] - mu) ** 2, 0) / ELITE; return Math.sqrt(v) + 0.02 + extra; });
+  const okFrac = Q.cands.filter(c => c.ok).length / POP;
+  const landedRuns = Q.cands.reduce((a, c) => a + c.kinds.filter(k => k === 'target').length, 0);
+  Q.history.push(landedRuns / (POP * SEEDS));
+  Q.gen++;
+  const finished = Q.fixed ? Q.gen >= Q.fixed : Q.gen >= MAX_GEN || (Q.gen >= 6 && okFrac >= 0.6 && Q.best.ok);
+  if (!finished) startGen(Q);
+  return finished;
+}
+
+// =================== Math pilot practice: calculated improvement (no random guessing) ===================
+// Each round it flies its current numbers, plus each number nudged a little up and a little down, all on the SAME
+// 3 wind/engine conditions. From the score differences it calculates the slope for every number (which way is
+// better, and how much), then moves all numbers together downhill. If that move made things worse, it goes back
+// and takes a smaller step. This is gradient descent, the basic math behind most of machine learning.
+function newMath(){
+  const r = rng((Date.now() * 13 + 777) & 0xffffff);
+  const u = PARAMS_EM.map(([n, lo, hi, lg]) => clamp(lg ? Math.log(MATH_P[n] / lo) / Math.log(hi / lo) : (MATH_P[n] - lo) / (hi - lo), 0, 1));
+  return { kind: 'P', r, center: u, prev: null, step: 0.15, delta: 0.06, gen: 0, flights: 0, cands: [], job: 0,
+    seeds: [], trails: [], oldTrails: [], best: { u: u.slice() }, history: [], landed: 0, firstLand: 0, kinds: {}, moves: 0, backs: 0 };
+}
+function startMathGen(Q){
+  const c = Q.center;
+  Q.cands = [{ u: c.slice(), costs: [], kinds: [] }, { u: (Q.prev || c).slice(), costs: [], kinds: [] }];
+  c.forEach((v, j) => { for (const sg of [1, -1]){ const u = c.slice(); u[j] = clamp(v + sg * Q.delta, 0, 1); Q.cands.push({ u, costs: [], kinds: [] }); } });
+  Q.seeds = [0, 0, 0].map(() => (Q.r() * 1e9) | 0);
+  Q.job = 0; Q.oldTrails = Q.trails; Q.trails = [];
+}
+function mathWork(Q, budgetMs, maxSims){
+  const t0 = performance.now(), N = Q.cands.length * SEEDS;
+  let n = 0;
+  while (performance.now() - t0 < budgetMs && n++ < maxSims){
+    const c = Q.cands[Math.floor(Q.job / SEEDS)], si = Q.job % SEEDS;
+    const tr = si === 0 && Q.job < 2 * SEEDS ? [] : null;
+    const res = simulate(c.u, Q.seeds[si], tr, 'P');
+    c.costs.push(res.cost); c.kinds.push(res.kind);
+    if (tr) Q.trails.push({ pts: tr, kind: res.kind });
+    Q.flights++; Q.job++;
+    Q.kinds[res.kind] = (Q.kinds[res.kind] || 0) + 1;
+    if (res.kind === 'target'){ Q.landed++; if (!Q.firstLand) Q.firstLand = Q.flights; }
+    if (Q.job >= N) return endMathGen(Q);
+  }
+  return false;
+}
+function endMathGen(Q){
+  const S = Q.cands.map(c => c.costs.reduce((a, b) => a + b) / SEEDS);
+  const keep = Q.prev && S[1] < S[0] ? 1 : 0;             // did last round's move make it worse? then go back
+  const kept = Q.cands[keep];
+  Q.best = { u: kept.u.slice(), ok: kept.kinds.every(k => k === 'target') };
+  if (keep){ Q.center = Q.prev; Q.prev = null; Q.step = Math.max(0.04, Q.step * 0.6); Q.backs++; }
+  else {
+    if (Q.prev) Q.step = Math.min(0.25, Q.step * 1.2);
+    const g = Q.center.map((v, j) => (S[2 + 2 * j] - S[3 + 2 * j]) / (2 * Q.delta)); // the slope for each number
+    const norm = Math.hypot(...g);
+    if (norm > 1e-9){ Q.prev = Q.center; Q.center = Q.center.map((v, j) => clamp(v - Q.step * g[j] / norm, 0, 1)); Q.moves++; }
+    else Q.prev = null;
+  }
+  const runs = Q.cands.reduce((a, c) => a + c.kinds.filter(k => k === 'target').length, 0);
+  Q.history.push(runs / (Q.cands.length * SEEDS));
+  Q.gen++;
+  const finished = Q.gen >= (Q.fixed || 20);
+  if (!finished) startMathGen(Q);
+  return finished;
+}
+
+// =================== Gold AI learning: (1+λ) evolution, tweak the champion ===================
+function newClimb(){
+  const r = rng((Date.now() * 7 + 12345) & 0xffffff);
+  return { kind: 'B', r, champ: PARAMS_B.map(() => 0.35 + 0.3 * r()), sigma: 0.25, gen: 0, flights: 0, cands: [], job: 0,
+    seeds: [], trails: [], oldTrails: [], best: null, history: [], landed: 0, firstLand: 0, kinds: {} };
+}
+function startClimbGen(Q){
+  Q.cands = [{ u: Q.champ.slice(), costs: [], kinds: [], champ: true }];
+  while (Q.cands.length < POP) Q.cands.push({ u: Q.champ.map(v => clamp(v + Q.sigma * gauss(Q.r), 0, 1)), costs: [], kinds: [] });
+  Q.seeds = [0, 0, 0].map(() => (Q.r() * 1e9) | 0);
+  Q.job = 0; Q.oldTrails = Q.trails; Q.trails = [];
+}
+function climbWork(Q, budgetMs, maxSims){
+  const t0 = performance.now();
+  let n = 0;
+  while (performance.now() - t0 < budgetMs && n++ < maxSims){
+    const c = Q.cands[Math.floor(Q.job / SEEDS)], si = Q.job % SEEDS;
+    const tr = si === 0 ? [] : null;
+    const res = simulate(c.u, Q.seeds[si], tr, 'B');
+    c.costs.push(res.cost); c.kinds.push(res.kind);
+    if (tr) Q.trails.push({ pts: tr, kind: res.kind });
+    Q.flights++; Q.job++;
+    Q.kinds[res.kind] = (Q.kinds[res.kind] || 0) + 1;
+    if (res.kind === 'target'){ Q.landed++; if (!Q.firstLand) Q.firstLand = Q.flights; }
+    if (Q.job >= POP * SEEDS) return endClimbGen(Q);
+  }
+  return false;
+}
+function endClimbGen(Q){
+  for (const c of Q.cands){ c.score = Math.max(...c.costs) * 0.5 + c.costs.reduce((a, b) => a + b) / SEEDS * 0.5; c.ok = c.kinds.every(k => k === 'target'); }
+  Q.cands.sort((a, b) => a.score - b.score);
+  Q.best = Q.cands[0];
+  Q.sigma = Q.best.champ ? Math.max(Q.landed ? 0.02 : 0.1, Q.sigma * 0.75) : Math.min(0.4, Q.sigma * 1.2);
+  Q.champ = Q.best.u.slice();
+  // stuck with no landing at all: jump to a fresh random pilot, like a restart
+  // stuck: no landing at all and no real progress for 6 rounds: jump to a fresh random pilot, like a restart
+  if (Q.bestScore === undefined || Q.best.score < Q.bestScore * 0.97){ Q.bestScore = Q.best.score; Q.lastImprove = Q.gen; }
+  if (!Q.landed && Q.gen - Q.lastImprove >= 6){ Q.champ = PARAMS_B.map(() => Q.r()); Q.sigma = 0.25; Q.restarts = (Q.restarts || 0) + 1; Q.bestScore = undefined; }
+  const landedRuns = Q.cands.reduce((a, c) => a + c.kinds.filter(k => k === 'target').length, 0);
+  Q.history.push(landedRuns / (POP * SEEDS));
+  Q.gen++;
+  const finished = Q.fixed ? Q.gen >= Q.fixed : Q.gen >= MAX_GEN || (Q.gen >= 6 && Q.best.ok && Q.history[Q.history.length - 1] > 0.3);
+  if (!finished) startClimbGen(Q);
+  return finished;
+}
+
+// =================== UI state ===================
+const cv = document.getElementById('c'), ctx = cv.getContext('2d'), $ = id => document.getElementById(id);
+const WORLD_W = 300, WORLD_H = 180;
+let mode = 'edit', tool = 'rocket', S = 3, CW = 0, CH = 0, GY = 0, DPR = 1, worldW = WORLD_W;
+const cam = { x: 150, y: 80, s: 2 }; // camera centre (m) and scale (px per m)
+let replay = null, PK = null, speedMul = 1, drag = null, bgStars = [];
+
+function resize(){
+  const r = cv.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  CW = r.width; CH = r.height;
+  cv.width = CW * DPR; cv.height = CH * DPR;
+  const f = fitView(); cam.x = f.x; cam.y = f.y; cam.s = f.s; applyCam();
+  cfg.start.x = clamp(cfg.start.x, -60000, 60000);
+  cfg.pad.x = clamp(cfg.pad.x, PAD_W / 2 + 2, worldW - PAD_W / 2 - 2);
+  const r2 = rng(7); bgStars = [];
+  for (let i = 0; i < 160; i++) bgStars.push([r2() * CW, r2() * CH, r2()]);
+}
+const sx = x => CW / 2 + (x - cam.x) * S, sy = y => CH / 2 - (y - cam.y) * S;
+const wx = px => cam.x + (px - CW / 2) / S, wy = py => cam.y - (py - CH / 2) / S;
+function groundPx(){ return Math.max(26, CH * 0.1); }
+function clampCam(c, lo = 0, hi = WORLD_W){ // keep the ground strip at the bottom and stay inside the world sideways
+  const halfW = CW / 2 / c.s;
+  c.x = halfW * 2 >= hi - lo ? (lo + hi) / 2 : clamp(c.x, lo + halfW, hi - halfW);
+  c.y = Math.max(c.y, (CH / 2 - groundPx()) / c.s);
+  return c;
+}
+function fitView(){
+  const top = Math.max(WORLD_H, cfg.start.y + 40, cfg.pad.y + 40);
+  // leave room at the top for the hint text (setup) or the AI score boxes (training) so they never cover the rocket
+  const reserve = mode === 'learn' ? 140 : mode === 'edit' || mode === 'draw' ? 34 : 0;
+  const lo = Math.min(0, cfg.start.x - 20), hi = Math.max(WORLD_W, cfg.start.x + 20);
+  const s = Math.min(CW / (hi - lo), (CH - groundPx() - reserve) * 0.95 / top);
+  return clampCam({ x: (lo + hi) / 2, y: 0, s }, lo, hi);
+}
+function followView(list){
+  // keep the flying rocket(s) and the target in view, zoomed in as far as possible
+  let x0 = cfg.pad.x - PAD_W, x1 = cfg.pad.x + PAD_W, y0 = Math.min(0, cfg.pad.y), y1 = cfg.pad.y + 10;
+  for (const r of list){ x0 = Math.min(x0, r.s.x - 12); x1 = Math.max(x1, r.s.x + 12); y1 = Math.max(y1, r.s.y + 14); }
+  const fit = fitView();
+  const need = Math.min(CW / (x1 - x0 + 30), (CH - groundPx()) * 0.8 / (y1 - y0 + 20));
+  if (need < 1.4 && list.length){ // high in the sky: showing the target too would make the rocket a dot, so chase the rocket instead
+    const r = list[0];
+    return clampCam({ x: r.s.x, y: r.s.y + 4, s: 2.4 }, Math.min(0, r.s.x - 300), Math.max(WORLD_W, r.s.x + 300));
+  }
+  const s = clamp(need, Math.min(fit.s, need), 9); // zoom out further than the field only when the rocket leaves it
+  // a rocket that flies past the edge of the field is still followed
+  const lo = Math.min(0, ...list.map(r => r.s.x - 30)), hi = Math.max(WORLD_W, ...list.map(r => r.s.x + 30));
+  return clampCam({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, s }, lo, hi);
+}
+function applyCam(){ S = cam.s; GY = sy(0); }
+
+function fmtWind(v){ return v === 0 ? 'calm' : (v < 0 ? '← ' : '→ ') + Math.abs(v) + ' m/s'; }
+const EXACT = { nRx: () => cfg.start.x, nRy: () => cfg.start.y, nPx: () => cfg.pad.x, nPy: () => cfg.pad.y, nV: () => cfg.v0, nD: () => cfg.dir,
+  nT: () => cfg.tilt, nTh: () => cfg.thrust, nM: () => cfg.mass, nW: () => cfg.wind };
+function refreshExact(){ for (const id in EXACT) if (document.activeElement !== $(id)) $(id).value = Math.round(EXACT[id]() * 10) / 10; }
+for (const id in EXACT) $(id).addEventListener('change', e => {
+  let v = parseFloat(e.target.value); if (!isFinite(v)) { refreshExact(); return; }
+  switch (id){
+    case 'nRx': case 'nRy': {
+      const x = clamp(id === 'nRx' ? v : cfg.start.x, -60000, 60000);
+      let y = clamp(id === 'nRy' ? v : cfg.start.y, 0, SKY);
+      const surf = Math.abs(x - cfg.pad.x) <= PAD_W / 2 + LEG_X ? cfg.pad.y : 0;
+      if (y < surf) y = surf;
+      cfg.start = { x, y }; break; }
+    case 'nPx': case 'nPy': {
+      cfg.pad = { x: clamp(id === 'nPx' ? v : cfg.pad.x, PAD_W / 2 + 2, WORLD_W - PAD_W / 2 - 2), y: clamp(id === 'nPy' ? v : cfg.pad.y, 0, 150) };
+      if (Math.abs(cfg.start.x - cfg.pad.x) <= PAD_W / 2 + LEG_X && cfg.start.y < cfg.pad.y) cfg.start.y = cfg.pad.y;
+      break; }
+    case 'nV': cfg.v0 = clamp(v, 0, 3000); break;
+    case 'nD': cfg.dir = ((v + 180) % 360 + 360) % 360 - 180; break;
+    case 'nT': cfg.tilt = clamp(v, -90, 90); break;
+    case 'nTh': cfg.thrust = clamp(v, 10, 5000); break;
+    case 'nM': cfg.mass = clamp(v, 1, 300); break;
+    case 'nW': cfg.wind = clamp(v, -60, 60); break;
+  }
+  for (const k of ['thrust', 'mass', 'wind', 'v0', 'dir', 'tilt', 'prac']) $(k).value = cfg[k];
+  invalidate(); refreshLabels(); save();
+});
+function refreshLabels(){
+  refreshExact();
+  $('thrustV').textContent = cfg.thrust + ' kN';
+  $('massV').textContent = cfg.mass + ' t';
+  $('hgt').value = Math.round(Math.sqrt(cfg.start.y / SKY) * 1000); $('hgtV').textContent = cfg.start.y >= 1000 ? (cfg.start.y / 1000).toFixed(2) + ' km' : Math.round(cfg.start.y) + ' m';
+  $('pracV').textContent = cfg.prac ? cfg.prac + (cfg.prac === 1 ? ' round' : ' rounds') : 'Auto';
+  const noAir = cfg.planet === 'moon';
+  $('wind').disabled = noAir;
+  $('windV').textContent = noAir ? 'no air' : fmtWind(cfg.wind);
+  const air = startInAir();
+  $('air').classList.toggle('dim', !air);
+  for (const id of ['v0', 'dir', 'tilt']) $(id).disabled = !air;
+  $('v0V').textContent = air ? cfg.v0 + ' m/s' : 'on ground';
+  $('dirV').textContent = arrow(cfg.dir) + ' ' + Math.abs(cfg.dir) + '°';
+  $('tiltV').textContent = (cfg.tilt === 0 ? '' : cfg.tilt < 0 ? '↶ ' : '↷ ') + Math.abs(cfg.tilt) + '°';
+  const twr = cfg.thrust * 1000 / (cfg.mass * 1000 * PLANETS[cfg.planet].g);
+  const el = $('twr');
+  el.textContent = twr < 1 ? `Too heavy: thrust is only ${twr.toFixed(2)}× the weight, it can't lift off` :
+    `Thrust is ${twr.toFixed(1)}× the weight` + (MIN_THR * twr > 1 ? ' (too strong to hover, it must time its burn)' : '');
+  el.classList.toggle('warn', twr < 1);
+  clearTimeout(refreshLabels.tm);
+  if (twr >= 1) refreshLabels.tm = setTimeout(() => { const w = stopCheck(); if (w){ el.textContent = w; el.classList.add('warn'); } }, 150);
+}
+// Can this rocket stop at all? Let it fall with the engine off, and every half second try a full-power braking burn
+// from there (in this same game physics, air included). If no burn time works, no pilot can land it.
+function stopCheck(){
+  if (!startInAir() || cfg.start.y < 300) return '';
+  const env = makeEnv(13), s = initState(env);
+  const hold = { ctrl: (p, s) => ({ thr: 0, alpha: -3 * s.a - 3 * s.w }) };
+  const burn = { ctrl: (p, s) => ({ thr: 1, alpha: -3 * s.a - 3 * s.w }) };
+  let vLow = Infinity, k = 0;
+  while (!s.done){
+    step(env, s, hold);
+    if (s.vy >= 0 || k++ % 25) continue;
+    const b = { ...s };
+    while (!b.done && b.vy < -3 && b.fuel > 0) step(env, b, burn);
+    if (!b.done && b.vy >= -3) return ''; // stopped while still in the air: it can be done
+    if (b.done) vLow = Math.min(vLow, Math.hypot(b.vx, b.vy));
+    else { while (!b.done) step(env, b, hold); vLow = Math.min(vLow, Math.hypot(b.vx, b.vy)); }
+  }
+  if (!isFinite(vLow)) return '';
+  return `Can't be landed: even the best-timed full-power burn still hits the ground at about ${Math.round(vLow / 10) * 10} m/s. Too heavy for its fuel at this speed. Try less weight, less speed, or start lower.`;
+}
+function startInAir(){ const surf = Math.abs(cfg.start.x - cfg.pad.x) <= PAD_W / 2 ? cfg.pad.y : 0; return cfg.start.y > surf + 0.3; }
+function arrow(d){ return ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][((Math.round(d / 45) % 8) + 8) % 8]; }
+function invalidate(){ L = null; replay = null; PK = null; }
+
+for (const id of ['thrust', 'mass', 'wind', 'v0', 'dir', 'tilt', 'prac']){
+  $(id).addEventListener('input', e => { cfg[id] = +e.target.value; invalidate(); refreshLabels(); save(); });
+}
+$('f9').onclick = () => { // like a real booster coming back: 70 km up, 6 km short of the pad, falling engine-first (one Merlin-like engine, 850 kN)
+  Object.assign(cfg, { planet: 'earth', v0: 1300, dir: 170, tilt: -5, thrust: Math.max(cfg.thrust, 850), fins: true });
+  cfg.start = { x: cfg.pad.x - 6000, y: 70000 };
+  for (const b of $('fins').children) b.classList.toggle('on', b.dataset.f === '1');
+  for (const b of $('planet').children) b.classList.toggle('on', b.dataset.p === 'earth');
+  for (const k of ['thrust', 'mass', 'wind', 'v0', 'dir', 'tilt', 'prac']) $(k).value = cfg[k];
+  invalidate(); refreshLabels(); save();
+};
+$('hgt').addEventListener('input', e => { const v = +e.target.value / 1000, y = v * v * SKY; placeRocket(cfg.start.x, y < 1000 ? Math.round(y) : Math.round(y / 100) * 100); invalidate(); refreshLabels(); save(); });
+$('tool').onclick = e => { const t = e.target.dataset.t; if (!t) return; tool = t;
+  for (const b of $('tool').children) b.classList.toggle('on', b.dataset.t === t); setHint(); };
+$('fins').onclick = e => { const f = e.target.dataset.f; if (f === undefined) return; cfg.fins = f === '1';
+  for (const b of $('fins').children) b.classList.toggle('on', b.dataset.f === f); invalidate(); save(); };
+$('planet').onclick = e => { const p = e.target.dataset.p; if (!p) return; cfg.planet = p;
+  for (const b of $('planet').children) b.classList.toggle('on', b.dataset.p === p); invalidate(); refreshLabels(); save(); };
+
+function setHint(){
+  if (mode === 'draw'){ $('hint').textContent = ROUTE ? 'Press "Train my route AI", or draw again' : 'Draw a route with your finger, from the rocket to the target'; return; }
+  $('hint').textContent = mode !== 'edit' ? '' : tool === 'rocket' ? 'Tap or drag to place the rocket' : 'Tap or drag to place the landing target';
+}
+
+function placeRocket(x, y){
+  x = clamp(x, -60000, 60000);
+  const surf = Math.abs(x - cfg.pad.x) <= PAD_W / 2 + LEG_X ? Math.max(cfg.pad.y, 0) : 0;
+  if (y < surf + 3) y = surf;
+  cfg.start = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+}
+function placePad(x, y){
+  x = clamp(x, PAD_W / 2 + 2, worldW - PAD_W / 2 - 2);
+  if (y < 4) y = 0;
+  cfg.pad = { x: Math.round(x), y: Math.round(y) };
+  if (Math.abs(cfg.start.x - cfg.pad.x) <= PAD_W / 2 + LEG_X && cfg.start.y < cfg.pad.y) cfg.start.y = cfg.pad.y;
+}
+let drawing = null;
+cv.addEventListener('pointerdown', e => {
+  if (mode === 'draw'){
+    const r = cv.getBoundingClientRect();
+    drawing = [[cfg.start.x, cfg.start.y + 2], [wx(e.clientX - r.left), Math.max(1, wy(e.clientY - r.top))]];
+    cv.setPointerCapture(e.pointerId); setRoute(drawing); $('learn').disabled = true; return;
+  }
+  if (mode !== 'edit') return;
+  const r = cv.getBoundingClientRect(), x = wx(e.clientX - r.left), y = wy(e.clientY - r.top);
+  const g = Math.max(1, 22 / S / 6);
+  const nearR = Math.abs(x - cfg.start.x) < 7 * g && y > cfg.start.y - 3 * g && y < cfg.start.y + 16 * g;
+  const nearP = Math.abs(x - cfg.pad.x) < PAD_W / 2 + 2 * g && Math.abs(y - cfg.pad.y) < 6 * g;
+  drag = nearR ? 'rocket' : nearP ? 'pad' : tool;
+  cv.setPointerCapture(e.pointerId);
+  move(x, y);
+});
+cv.addEventListener('pointermove', e => {
+  if (drawing){
+    const r = cv.getBoundingClientRect(), x = clamp(wx(e.clientX - r.left), 2, WORLD_W - 2), y = Math.max(1, wy(e.clientY - r.top));
+    const l = drawing[drawing.length - 1];
+    if (Math.hypot(x - l[0], y - l[1]) > 2){ drawing.push([x, y]); setRoute(drawing); }
+    return;
+  }
+  if (!drag) return;
+  const r = cv.getBoundingClientRect(); move(wx(e.clientX - r.left), wy(e.clientY - r.top));
+});
+cv.addEventListener('pointerup', () => {
+  if (drawing){
+    drawing.push([cfg.pad.x, cfg.pad.y + 12], [cfg.pad.x, cfg.pad.y + 1]);
+    setRoute(drawing); drawing = null;
+    $('learn').disabled = ROUTE.len < 20; $('hint').textContent = 'Nice route! Press "Train my route AI", or draw again';
+    try { localStorage.setItem('rocketLanderRoute', JSON.stringify(ROUTE.pts)); } catch(e){}
+  }
+  if (drag){ drag = null; save(); }
+});
+function move(x, y){ if (drag === 'rocket') placeRocket(x, y); else placePad(x, y); invalidate(); refreshLabels(); }
+
+function setMode(m){
+  mode = m;
+  $('setup').classList.toggle('hidden', m !== 'edit');
+  $('learn').classList.toggle('hidden', m === 'replay');
+  $('learn').textContent = m === 'learn' ? (PK ? 'Stop and start the match' : 'Stop and fly best so far') : m === 'draw' ? 'Train my route AI' : 'Start';
+  $('learn').disabled = m === 'draw' && !ROUTE;
+  $('modes').classList.toggle('hidden', m !== 'edit');
+  $('pilot').classList.add('hidden');
+  $('again').classList.toggle('hidden', m !== 'replay');
+  $('again').textContent = PK ? 'Next round' : 'Fly again';
+  const b = $('banner'); b.style.top = PK && m === 'replay' ? 'auto' : ''; b.style.bottom = PK && m === 'replay' ? '12px' : '';
+  $('rep').classList.add('hidden'); $('report').classList.add('hidden');
+  $('edit').classList.toggle('hidden', m === 'edit');
+  $('speed').classList.toggle('hidden', m !== 'replay');
+  $('det').classList.toggle('hidden', m !== 'replay');
+  $('banner').classList.add('hidden');
+  setHint();
+}
+let pickMode = 'solo';
+$('modes').onclick = e => { const m = e.target.dataset.m; if (!m) return; pickMode = m;
+  for (const b of $('modes').children) b.classList.toggle('on', b.dataset.m === m); };
+$('learn').onclick = () => {
+  if (mode === 'edit' && pickMode !== 'solo'){ $(pickMode).click(); return; }
+  if (mode === 'draw'){
+    if (!ROUTE) return;
+    const A = newLearn('R'), B = newLearn('A');
+    A.fixed = B.fixed = pkRounds();
+    startGen(A); startGen(B);
+    PK = { A, B, route: true, wins: {}, round: 0, flights: null };
+    setMode('learn'); return;
+  }
+  if (mode === 'learn'){
+    if (PK){ if (PK.A.best && (PK.human || PK.B.best)) startPkFlight(); else { PK = null; setMode('edit'); } return; }
+    if (L && L.best) startReplay(); else setMode('edit'); return;
+  }
+  PK = null; L = newLearn(); if (cfg.prac) L.fixed = cfg.prac; startGen(L); setMode('learn');
+};
+$('pk').onclick = () => {
+  L = null; replay = null;
+  const A = newLearn(), B = newClimb();
+  A.fixed = B.fixed = pkRounds();
+  startGen(A); startClimbGen(B);
+  PK = { A, B, wins: { A: 0, B: 0, D: 0 }, round: 0, flights: null };
+  setMode('learn');
+};
+$('eco').onclick = () => {
+  L = null; replay = null;
+  const A = newLearn('E'), B = newLearn('A');
+  A.fixed = B.fixed = pkRounds();
+  startGen(A); startGen(B);
+  PK = { A, B, eco: true, wins: {}, round: 0, flights: null };
+  setMode('learn');
+};
+$('smooth').onclick = () => {
+  L = null; replay = null;
+  const A = newLearn('S'), B = newLearn('A');
+  A.fixed = B.fixed = pkRounds();
+  startGen(A); startGen(B);
+  PK = { A, B, smooth: true, wins: {}, round: 0, flights: null };
+  setMode('learn');
+};
+$('math').onclick = () => { // practises by calculation (gradient descent), then flies
+  PK = null; replay = null;
+  L = newMath(); L.fixed = pkRounds(); startMathGen(L);
+  setMode('learn');
+};
+$('trio').onclick = () => { // Gold AI vs Blue AI (practise by trying) vs the Math pilot (practises by calculating)
+  L = null; replay = null;
+  const A = newClimb(), B = newLearn('A'), C = newMath();
+  A.fixed = B.fixed = C.fixed = pkRounds();
+  startClimbGen(A); startGen(B); startMathGen(C);
+  PK = { A, B, C, trio: true, wins: {}, round: 0, flights: null };
+  setMode('learn');
+};
+$('human').onclick = () => {
+  L = null; replay = null; PK = null;
+  try { const pts = JSON.parse(localStorage.getItem('rocketLanderRoute') || 'null'); ROUTE = null;
+    if (pts && pts.length > 2 && Math.hypot(pts[0][0] - cfg.start.x, pts[0][1] - cfg.start.y - 2) < 1 && Math.hypot(pts.at(-1)[0] - cfg.pad.x, pts.at(-1)[1] - cfg.pad.y - 1) < 1) setRoute(pts);
+  } catch(e){ ROUTE = null; }
+  setMode('draw');
+};
+$('again').onclick = () => PK ? startPkFlight() : startReplay();
+let showDet = false;
+$('det').onclick = () => { showDet = !showDet; $('det').classList.toggle('on', showDet); };
+// ---- your controls: throttle bar (drag) and lean buttons, or keyboard
+function setThr(v){ pilot.thr = clamp(v, 0, 1); $('thrFill').style.height = pilot.thr * 100 + '%'; $('thrTxt').textContent = Math.round(pilot.thr * 100) + '%'; }
+{
+  const bar = $('thrBar');
+  const fromY = e => { const r = bar.getBoundingClientRect(); setThr(1 - (e.clientY - r.top) / r.height); };
+  bar.addEventListener('pointerdown', e => { bar.setPointerCapture(e.pointerId); fromY(e); });
+  bar.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') fromY(e); });
+  for (const [id, v] of [['leanL', -1], ['leanR', 1]]){
+    const b = $(id);
+    b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); pilot.lean = v; b.classList.add('on'); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { if (pilot.lean === v) pilot.lean = 0; b.classList.remove('on'); });
+  }
+  const keys = {};
+  addEventListener('keydown', e => {
+    if (!(PK && PK.human && mode === 'replay' && PK.turn === 0)) return;
+    keys[e.key] = true;
+    if (e.key === 'ArrowLeft' || e.key === 'a'){ pilot.lean = -1; e.preventDefault(); }
+    if (e.key === 'ArrowRight' || e.key === 'd'){ pilot.lean = 1; e.preventDefault(); }
+    if (e.key === 'ArrowUp' || e.key === 'w'){ setThr(pilot.thr + 0.05); e.preventDefault(); }
+    if (e.key === 'ArrowDown' || e.key === 's'){ setThr(pilot.thr - 0.05); e.preventDefault(); }
+    if (e.key === 'x') setThr(0);
+    if (e.key === 'z') setThr(1);
+  });
+  addEventListener('keyup', e => {
+    if ((e.key === 'ArrowLeft' || e.key === 'a') && pilot.lean < 0) pilot.lean = 0;
+    if ((e.key === 'ArrowRight' || e.key === 'd') && pilot.lean > 0) pilot.lean = 0;
+  });
+}
+$('rep').onclick = () => $('report').classList.toggle('hidden');
+$('report').addEventListener('click', e => { if (e.target.classList.contains('x')) $('report').classList.add('hidden'); });
+$('edit').onclick = () => { replay = null; PK = null; setMode('edit'); };
+$('speed').onclick = () => { const L = [1, 2, 4, 10, 30, 0.5]; speedMul = L[(L.indexOf(speedMul) + 1) % L.length]; $('speed').textContent = speedMul + '×'; };
+
+const PK_ROUNDS = 20;
+function pkRounds(){ return cfg.prac || PK_ROUNDS; }
+const WHO = { A: { name: 'Blue AI', short: 'Blue', rgb: '90,170,255', skin: 'white' }, B: { name: 'Gold AI', short: 'Gold', rgb: '255,196,60', skin: 'gold' },
+  H: { name: 'You', short: 'You', rgb: '255,110,150', skin: 'red' },
+  R: { name: 'Route AI', short: 'Route', rgb: '255,110,150', skin: 'red' },
+  E: { name: 'Eco AI', short: 'Eco', rgb: '70,215,130', skin: 'green' },
+  P: { name: 'Math pilot', short: 'Math', rgb: '255,140,90', skin: 'orange' },
+  S: { name: 'Smooth AI', short: 'Smooth', rgb: '190,140,255', skin: 'purple' } };
+function startReplay(){
+  replay = makeFlight(L, (Math.random() * 1e9) | 0);
+  setMode('replay');
+}
+function startPkFlight(){
+  const seed = (Math.random() * 1e9) | 0;
+  PK.flights = PK.human ? [makeFlight(null, seed), makeFlight(PK.A, seed)] : [makeFlight(PK.A, seed), makeFlight(PK.B, seed)];
+  if (PK.trio) PK.flights.push(makeFlight(PK.C, seed));
+  PK.round++; PK.scored = false; PK.turn = 0; PK.wait = 0;
+  pilot.thr = 0; pilot.lean = 0; setThr(0);
+  setMode('replay');
+  if (PK.human) $('pilot').classList.remove('hidden');
+}
+function makeFlight(Q, seed){
+  const env = makeEnv(seed), s0 = initState(env);
+  return { env, learner: Q, who: Q ? Q.kind : 'H', s: s0, p: Q ? decode(Q.best.u, Q.kind) : { ctrl: humanCtrl, human: true }, trail: [], acc: 0, parts: [], series: [],
+    st: { rcsFires: 0, rcsTime: 0, starts: 0, burn: 0, thrSum: 0, maxThr: 0, dv: 0, maxH: 0, maxV: 0, maxVx: 0, maxTilt: 0, maxG: 0,
+          maxGim: 0, maxWind: 0, maxDrag: 0, pThr: 0, pRcs: 0, pvx: s0.vx, pvy: s0.vy, rcsWin: 0 } };
+}
+
+function showBanner(d){
+  const b = $('banner');
+  const txt = {
+    target: ['Landed on target', `${d.off.toFixed(1)} m from centre · touchdown ${d.speed.toFixed(1)} m/s`, 'var(--ok)'],
+    off: ['Landed, but missed the target', `${d.off.toFixed(0)} m away`, '#ffc94d'],
+    crash: ['Crashed', d.why, 'var(--bad)'],
+    stuck: ['Could not lift off', 'Add thrust or reduce weight', 'var(--bad)'],
+    timeout: ['Lost control', 'Flew away or ran out of time', 'var(--bad)'],
+  }[d.kind];
+  b.innerHTML = `<span style="color:${txt[2]}">${txt[0]}</span><small>${txt[1]}</small>`;
+  b.classList.remove('hidden');
+}
+
+// =================== drawing ===================
+const THEMES = {
+  earth:{ sky:['#0b1430', '#2a3768', '#e0895a'], hill:'#1d2540', hill2:'#2a2f45', g1:'#4a4231', g2:'#231e15', stars:0.25 },
+  mars:{ sky:['#2a1209', '#6b3420', '#d08a5a'], hill:'#5a2614', hill2:'#7a3a20', g1:'#8a4524', g2:'#3d1a0c', stars:0.15 },
+  moon:{ sky:['#000', '#05060c', '#0d0f18'], hill:'#3a3a3f', hill2:'#4a4a50', g1:'#8b8b8d', g2:'#3c3c40', stars:1 },
+};
+function drawBg(){
+  const th = THEMES[cfg.planet];
+  let g = ctx.createLinearGradient(0, 0, 0, GY);
+  g.addColorStop(0, th.sky[0]); g.addColorStop(0.6, th.sky[1]); g.addColorStop(1, th.sky[2]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, CW, GY);
+  const space = clamp((cam.y - 2000) / 30000, 0, 0.92) * (cfg.planet === 'moon' ? 0 : 1); // the sky turns black up high
+  if (space > 0){ ctx.fillStyle = `rgba(2,3,10,${space})`; ctx.fillRect(0, 0, CW, CH); }
+  for (const [x, y, z] of bgStars){
+    if (y > GY) continue;
+    const a = th.stars * (0.3 + 0.7 * z) * (1 - y / GY * 0.9);
+    if (a < 0.03) continue;
+    ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(x, y, z * 1.6, z * 1.6);
+  }
+  if (cfg.planet === 'moon'){ // Earth in the sky
+    const ex = CW * 0.8, ey = GY * 0.2, er = Math.max(10, CW * 0.03);
+    g = ctx.createRadialGradient(ex - er * .4, ey - er * .4, 1, ex, ey, er);
+    g.addColorStop(0, '#bfe3ff'); g.addColorStop(.6, '#2c6fb8'); g.addColorStop(1, '#0b2242');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 7); ctx.fill();
+  }
+  for (const [col, amp, f, off] of [[th.hill, 0.16, 0.006, 1.3], [th.hill2, 0.09, 0.013, 4.1]]){
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, GY);
+    for (let x = 0; x <= CW + 8; x += 8){
+      ctx.lineTo(x, GY - GY * amp * (0.55 + 0.3 * Math.sin(x * f + off) + 0.15 * Math.sin(x * f * 3.1 + off * 2)));
+    }
+    ctx.lineTo(CW, GY); ctx.fill();
+  }
+  g = ctx.createLinearGradient(0, GY, 0, CH);
+  g.addColorStop(0, th.g1); g.addColorStop(1, th.g2);
+  ctx.fillStyle = g; ctx.fillRect(0, GY, CW, CH - GY);
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(0, GY, CW, 1);
+  ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.font = '600 10px Barlow,sans-serif'; ctx.textAlign = 'center';
+  const stepM = [25, 50, 100, 250, 500, 1000, 2500].find(v => v * S >= 55) || 5000;
+  for (let m = Math.max(0, Math.ceil(wx(-20) / stepM) * stepM); m < Math.min(wx(CW + 20), WORLD_W + 1); m += stepM){ const px = sx(m); if (px < -20 || px > CW + 20) continue; ctx.fillRect(px, GY + 1, 1, 5); ctx.fillText(m + ' m', px, GY + 16); }
+}
+
+function drawPad(t, windNow){
+  const p = cfg.pad, x0 = sx(p.x - PAD_W / 2), x1 = sx(p.x + PAD_W / 2), y = sy(p.y), th = Math.max(4, S * 1.2);
+  if (p.y > 0){ // steel tower
+    const tw = (x1 - x0) * 0.55, tx = sx(p.x) - tw / 2;
+    ctx.strokeStyle = '#6d7685'; ctx.lineWidth = Math.max(1.5, S * 0.35);
+    ctx.beginPath(); ctx.moveTo(tx, GY); ctx.lineTo(tx, y); ctx.moveTo(tx + tw, GY); ctx.lineTo(tx + tw, y); ctx.stroke();
+    ctx.lineWidth = Math.max(1, S * 0.18); ctx.strokeStyle = '#555d6a';
+    const n = Math.max(2, Math.round((GY - y) / (tw * 0.9)));
+    for (let i = 0; i < n; i++){
+      const a = GY - (GY - y) * i / n, b = GY - (GY - y) * (i + 1) / n;
+      ctx.beginPath(); ctx.moveTo(tx, a); ctx.lineTo(tx + tw, b); ctx.moveTo(tx + tw, a); ctx.lineTo(tx, b); ctx.moveTo(tx, b); ctx.lineTo(tx + tw, b); ctx.stroke();
+    }
+  }
+  let g = ctx.createLinearGradient(0, y, 0, y + th);
+  g.addColorStop(0, '#9aa1ab'); g.addColorStop(1, '#4b515a');
+  ctx.fillStyle = g; ctx.fillRect(x0, y, x1 - x0, th);
+  ctx.fillStyle = '#2b2f36'; ctx.fillRect(x0, y, x1 - x0, Math.max(1.5, th * 0.3));
+  ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = Math.max(1.5, S * 0.3);
+  ctx.beginPath(); ctx.moveTo(sx(p.x) - S * 3, y + 0.5); ctx.lineTo(sx(p.x) + S * 3, y + 0.5); ctx.stroke();
+  ctx.fillStyle = '#ffcc00'; ctx.fillRect(sx(p.x) - 1, y - 1, 2, 3);
+  const on = Math.sin(t * 4) > 0;
+  for (const lx of [x0, x1]){
+    ctx.fillStyle = on ? '#ff3b3b' : '#5a1010';
+    ctx.beginPath(); ctx.arc(lx, y - 1, Math.max(2, S * 0.4), 0, 7); ctx.fill();
+    if (on){ const gl = ctx.createRadialGradient(lx, y - 1, 0, lx, y - 1, S * 3); gl.addColorStop(0, 'rgba(255,60,60,.5)'); gl.addColorStop(1, 'rgba(255,60,60,0)'); ctx.fillStyle = gl; ctx.fillRect(lx - S * 3, y - 1 - S * 3, S * 6, S * 6); }
+  }
+  if (PLANETS[cfg.planet].rho){ // wind sock
+    const px = x1 + S * 2, top = y - S * 7;
+    ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, top); ctx.stroke();
+    const k = clamp(Math.abs(windNow) / 15, 0.15, 1), dir = Math.sign(windNow) || 1, len = S * 4, droop = (1 - k) * len * 0.9;
+    for (let i = 0; i < 4; i++){
+      const a0 = i / 4, a1 = (i + 1) / 4;
+      ctx.fillStyle = i % 2 ? '#f2f2f2' : '#ff6a00';
+      const w0 = S * 0.9 * (1 - a0 * 0.4), w1 = S * 0.9 * (1 - a1 * 0.4);
+      const X = a => px + dir * len * a * (k + (1 - k) * 0.25), Y = a => top + droop * a;
+      ctx.beginPath(); ctx.moveTo(X(a0), Y(a0) - w0 / 2); ctx.lineTo(X(a1), Y(a1) - w1 / 2); ctx.lineTo(X(a1), Y(a1) + w1 / 2); ctx.lineTo(X(a0), Y(a0) + w0 / 2); ctx.fill();
+    }
+  }
+}
+
+function drawRocket(x, y, a, thr, gim, rcs, alpha = 1, skin = 'white', fin = 0, finOn = false){
+  // x,y = centre of mass in metres. Inside: metres, y pointing down.
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.translate(sx(x), sy(y)); ctx.rotate(a); ctx.scale(S, S);
+  if (thr > 0.02){
+    ctx.save(); ctx.translate(0, 4.4); ctx.rotate(-gim);
+    const len = (3 + 7 * thr) * (cfg.planet === 'earth' ? 1 : 1.25) * (0.9 + Math.random() * 0.2);
+    const wid = cfg.planet === 'earth' ? 0.9 : 1.6;
+    let g = ctx.createLinearGradient(0, 0.6, 0, 0.6 + len);
+    g.addColorStop(0, 'rgba(255,255,240,1)'); g.addColorStop(0.25, 'rgba(255,210,120,.95)'); g.addColorStop(0.7, 'rgba(255,110,30,.6)'); g.addColorStop(1, 'rgba(255,60,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-0.6, 0.6); ctx.quadraticCurveTo(-wid, 0.6 + len * 0.5, 0, 0.6 + len); ctx.quadraticCurveTo(wid, 0.6 + len * 0.5, 0.6, 0.6); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    g = ctx.createRadialGradient(0, 1, 0, 0, 1, 3 + 3 * thr); g.addColorStop(0, 'rgba(255,170,60,.55)'); g.addColorStop(1, 'rgba(255,120,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 1, 3 + 3 * thr, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  ctx.save(); ctx.translate(0, 3.7); ctx.rotate(-gim);
+  let g = ctx.createLinearGradient(-0.7, 0, 0.7, 0); g.addColorStop(0, '#2a2a2e'); g.addColorStop(.4, '#77787e'); g.addColorStop(1, '#1d1d20');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-0.35, 0); ctx.lineTo(0.35, 0); ctx.lineTo(0.7, 1.2); ctx.lineTo(-0.7, 1.2); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#1e2126'; ctx.lineWidth = 0.32; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-1.05, 1.2); ctx.lineTo(-LEG_X, -LEG_Y); ctx.moveTo(1.05, 1.2); ctx.lineTo(LEG_X, -LEG_Y); ctx.stroke();
+  ctx.lineWidth = 0.2; ctx.strokeStyle = '#3a3e45';
+  ctx.beginPath(); ctx.moveTo(-1.05, 3.4); ctx.lineTo(-LEG_X * 0.7, -LEG_Y * 0.82); ctx.moveTo(1.05, 3.4); ctx.lineTo(LEG_X * 0.7, -LEG_Y * 0.82); ctx.stroke();
+  ctx.fillStyle = '#16181c'; ctx.fillRect(-LEG_X - 0.45, -LEG_Y - 0.15, 0.9, 0.25); ctx.fillRect(LEG_X - 0.45, -LEG_Y - 0.15, 0.9, 0.25);
+  g = ctx.createLinearGradient(-1.1, 0, 1.1, 0);
+  if (skin === 'green'){ g.addColorStop(0, '#0f4a2a'); g.addColorStop(.28, '#a6f5c4'); g.addColorStop(.6, '#3fbf74'); g.addColorStop(1, '#0b3a20'); }
+  else if (skin === 'red'){ g.addColorStop(0, '#6a1020'); g.addColorStop(.28, '#ff9ab0'); g.addColorStop(.6, '#d8506e'); g.addColorStop(1, '#4e0c18'); }
+  else if (skin === 'orange'){ g.addColorStop(0, '#6e2a0c'); g.addColorStop(.28, '#ffd2b0'); g.addColorStop(.6, '#e2753a'); g.addColorStop(1, '#4e1a06'); }
+  else if (skin === 'purple'){ g.addColorStop(0, '#3b1d6e'); g.addColorStop(.28, '#e3d0ff'); g.addColorStop(.6, '#9a6ae0'); g.addColorStop(1, '#2a1350'); }
+  else if (skin === 'gold'){ g.addColorStop(0, '#7a5a14'); g.addColorStop(.28, '#ffe39a'); g.addColorStop(.6, '#d6a640'); g.addColorStop(1, '#5e440d'); }
+  else { g.addColorStop(0, '#9aa0a8'); g.addColorStop(.28, '#f6f7f9'); g.addColorStop(.6, '#d3d7dc'); g.addColorStop(1, '#6b717a'); }
+  ctx.fillStyle = g; ctx.fillRect(-1.1, -6, 2.2, 9.7);
+  g = ctx.createLinearGradient(0, 3.7, 0, -1);
+  g.addColorStop(0, 'rgba(20,18,16,.75)'); g.addColorStop(1, 'rgba(20,18,16,0)');
+  ctx.fillStyle = g; ctx.fillRect(-1.1, -1, 2.2, 4.7);
+  g = ctx.createLinearGradient(-1.1, 0, 1.1, 0); g.addColorStop(0, '#111'); g.addColorStop(.3, '#3a3b3f'); g.addColorStop(1, '#0b0b0c');
+  ctx.fillStyle = g; ctx.fillRect(-1.1, -6.2, 2.2, 1.6);
+  ctx.beginPath(); ctx.moveTo(-1.1, -6.2); ctx.quadraticCurveTo(-1.0, -7.4, 0, -7.6); ctx.quadraticCurveTo(1.0, -7.4, 1.1, -6.2); ctx.fill();
+  if (cfg.fins !== false){ // grid fins: a lattice panel on each side, tilting as they steer
+    for (const side of [-1, 1]){
+      ctx.save(); ctx.translate(side * 1.1, -5.4); ctx.rotate(side * fin * 1.5);
+      const w = 1.3, h = 1.0, x0 = side > 0 ? 0 : -w;
+      if (finOn){ ctx.shadowColor = '#3fe0c5'; ctx.shadowBlur = 12; }
+      ctx.fillStyle = finOn ? '#1f6f64' : '#3c3f45'; ctx.fillRect(x0, -h / 2, w, h); ctx.shadowBlur = 0;
+      ctx.strokeStyle = finOn ? '#3fe0c5' : '#9aa0a8'; ctx.lineWidth = 0.08; ctx.strokeRect(x0, -h / 2, w, h);
+      ctx.lineWidth = 0.05; ctx.beginPath();
+      for (let i = 1; i < 5; i++){ ctx.moveTo(x0 + w * i / 5, -h / 2); ctx.lineTo(x0 + w * i / 5, h / 2); }
+      for (let i = 1; i < 4; i++){ ctx.moveTo(x0, -h / 2 + h * i / 4); ctx.lineTo(x0 + w, -h / 2 + h * i / 4); }
+      ctx.stroke(); ctx.restore();
+    }
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 0.05;
+  for (const y0 of [-2, 1]){ ctx.beginPath(); ctx.moveTo(-1.1, y0); ctx.lineTo(1.1, y0); ctx.stroke(); }
+  if (rcs){
+    const side = rcs > 0 ? -1 : 1; // gas leaves on the side opposite to the push
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++){
+      const d = 0.6 + i * 0.7 + Math.random() * 0.3;
+      ctx.fillStyle = `rgba(230,240,255,${0.45 - i * 0.08})`;
+      ctx.beginPath(); ctx.arc(side * (1.1 + d), -5.6 + (Math.random() - .5) * 0.3, 0.25 + i * 0.18, 0, 7); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+const COL = { target:'63,209,122', off:'255,201,77', crash:'255,77,77', stuck:'255,77,77', timeout:'255,77,77' };
+function drawTrails(list, alpha, rgb){
+  ctx.lineWidth = 1.2;
+  for (const tr of list){
+    const p = tr.pts; if (p.length < 4) continue;
+    ctx.strokeStyle = `rgba(${rgb || COL[tr.kind]},${alpha})`;
+    ctx.beginPath(); ctx.moveTo(sx(p[0]), sy(p[1]));
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(sx(p[i]), sy(p[i + 1]));
+    ctx.stroke();
+    ctx.fillStyle = `rgba(${COL[tr.kind]},${Math.min(1, alpha * 2)})`;
+    ctx.beginPath(); ctx.arc(sx(p[p.length - 2]), sy(p[p.length - 1]), 2.2, 0, 7); ctx.fill();
+  }
+}
+
+function panelText(lines, x, y, edge){
+  ctx.font = '600 13px Barlow,sans-serif'; ctx.textAlign = 'left';
+  const w = 178, h = lines.length * 18 + 10;
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+  if (edge){ ctx.strokeStyle = edge; ctx.lineWidth = 1.5; ctx.stroke(); }
+  lines.forEach(([k, v, col], i) => {
+    ctx.fillStyle = '#9aa6bd'; ctx.fillText(k, x + 10, y + 19 + i * 18);
+    ctx.fillStyle = col || '#fff'; ctx.textAlign = 'right'; ctx.fillText(v, x + w - 10, y + 19 + i * 18); ctx.textAlign = 'left';
+  });
+  return y + h;
+}
+
+function drawLearnHud(Q = L, x0 = 10, y = 8, title){
+  const pct = Q.history.length ? Math.round(Q.history[Q.history.length - 1] * 100) : 0;
+  const rows = [
+    ['Test flights', Q.flights.toLocaleString('en-US')],
+    ['Practice round', Q.fixed ? `${Math.min(Q.gen + 1, Q.fixed)} of ${Q.fixed}` : String(Q.gen + 1)],
+    ['Landed last round', Q.history.length ? pct + '%' : '–', pct > 50 ? '#3fd17a' : pct > 0 ? '#ffc94d' : '#ff6b6b'],
+  ];
+  if (title) rows.unshift(title);
+  const yb = panelText(rows, x0, y, title && title[2]);
+  const n = Q.history.length; if (!n) return;
+  const y0 = yb + 6, w = 178, h = 34, max = Q.fixed || MAX_GEN;
+  ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(x0, y0, w, h);
+  const bw = w / max;
+  Q.history.forEach((v, i) => { ctx.fillStyle = title ? title[2] : '#3fd17a'; ctx.fillRect(x0 + i * bw + 0.5, y0 + h - v * h, Math.max(1, bw - 1), v * h); });
+}
+
+function burstParticles(r){
+  const s = r.s;
+  if (s.thr > 0.05 && !s.done){
+    const ca = Math.cos(s.a), sa = Math.sin(s.a);
+    const ex = s.x - 4.6 * sa, ey = s.y - 4.6 * ca;
+    const surf = surface(r.env, ex), h = ey - surf;
+    if (h < 25){
+      const n = Math.round(3 * s.thr * (1 - h / 25) + 1);
+      for (let i = 0; i < n; i++){
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        r.parts.push({ x: ex + (Math.random() - .5) * 2, y: surf + 0.3, vx: dir * (6 + Math.random() * 14) + s.windNow * 0.5, vy: Math.random() * 2.5, life: 1.6, max: 1.6, r: 0.6 + Math.random() });
+      }
+    }
+  }
+  if (s.done && s.done.kind === 'crash' && !r.boomed){
+    r.boomed = true;
+    for (let i = 0; i < 120; i++){ const a = Math.random() * 6.28, v = 4 + Math.random() * 22;
+      r.parts.push({ x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.abs(Math.sin(a)) * v, life: 2, max: 2, r: 0.4 + Math.random() * 1.2, fire: true }); }
+  }
+}
+function drawParticles(r, dt){
+  for (const p of r.parts){
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98; if (p.fire) p.vy -= 6 * dt; p.r += dt * 1.2;
+    if (p.y < 0) p.y = 0;
+    const k = p.life / p.max;
+    ctx.fillStyle = p.fire ? `rgba(255,${120 + 100 * k | 0},40,${k})` : cfg.planet === 'earth' ? `rgba(200,190,170,${k * 0.35})` : cfg.planet === 'mars' ? `rgba(200,120,80,${k * 0.4})` : `rgba(190,190,190,${k * 0.4})`;
+    ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), p.r * S, 0, 7); ctx.fill();
+  }
+  r.parts = r.parts.filter(p => p.life > 0);
+}
+
+// =================== flight data and report ===================
+function track(r){
+  const s = r.s, st = r.st, env = r.env;
+  const on = s.thr > 0 && s.fuel > 0;
+  if (on && !st.pThr) st.starts++;
+  if (s.rcs && !st.pRcs) st.rcsFires++;
+  if (s.rcs) st.rcsTime += DT;
+  if (on){ st.burn += DT; st.thrSum += s.thr * DT; st.dv += env.T * s.thr / (env.dry + s.fuel) * DT; }
+  st.maxThr = Math.max(st.maxThr, s.thr);
+  st.pThr = on ? 1 : 0; st.pRcs = s.rcs;
+  const h = s.y + LEG_Y * Math.cos(s.a);
+  st.maxH = Math.max(st.maxH, h);
+  st.maxV = Math.max(st.maxV, Math.hypot(s.vx, s.vy));
+  st.maxVx = Math.max(st.maxVx, Math.abs(s.vx));
+  st.maxTilt = Math.max(st.maxTilt, Math.abs(s.a));
+  st.maxGim = Math.max(st.maxGim, Math.abs(s.gim));
+  st.maxFin = Math.max(st.maxFin || 0, Math.abs(s.fin));
+  if (r.env.fins && r.env.rho && (s.finDrag || 0) > 200 && !s.done) st.finTime = (st.finTime || 0) + DT; // fins working in the airflow
+  if (!s.done){ const mm = r.env.dry + s.fuel; st.dragDv = (st.dragDv || 0) + (s.dragF || 0) / mm * DT; st.finDragDv = (st.finDragDv || 0) + (s.finDrag || 0) / mm * DT; st.maxFinDrag = Math.max(st.maxFinDrag || 0, s.finDrag || 0); }
+  st.finWork = (st.finWork || 0) + Math.abs(s.aFin) * DT; st.rcsWork = (st.rcsWork || 0) + (s.rcs ? RCS_F * RCS_ARM / ((r.env.dry + s.fuel) * 10.5) : 0) * DT;
+  st.maxWind = Math.max(st.maxWind, Math.abs(s.windNow));
+  st.maxDrag = Math.max(st.maxDrag, s.dragF || 0);
+  if (!s.done && s.lifted){
+    const ax = (s.vx - st.pvx) / DT, ay = (s.vy - st.pvy) / DT;
+    st.maxG = Math.max(st.maxG, Math.hypot(ax, ay + env.g) / 9.81);
+  }
+  st.pvx = s.vx; st.pvy = s.vy;
+  if (s.rcs) st.rcsWin = 1;
+  if (s.tq && !s.done){
+    st.wG = (st.wG || 0) + s.tq[0]; st.wF = (st.wF || 0) + s.tq[1]; st.wR = (st.wR || 0) + s.tq[2]; st.wN = (st.wN || 0) + 1;
+    st.sG = (st.sG || 0) + s.tq[0] * DT; st.sF = (st.sF || 0) + s.tq[1] * DT; st.sR = (st.sR || 0) + s.tq[2] * DT;
+    st.lG = st.lG * 0.9 + s.tq[0] * 0.1 || s.tq[0]; st.lF = st.lF * 0.9 + s.tq[1] * 0.1 || s.tq[1]; st.lR = st.lR * 0.9 + s.tq[2] * 0.1 || s.tq[2];
+  }
+  if (Math.round(s.t / DT) % 5 === 0 || s.done){
+    const n = st.wN || 1;
+    r.series.push([s.t, Math.max(0, h), s.thr, st.rcsWin, -s.vy, (st.wG || 0) / n, (st.wF || 0) / n, (st.wR || 0) / n]); st.rcsWin = 0; st.wG = st.wF = st.wR = st.wN = 0;
+  }
+}
+const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const STEER = [['Engine nozzle', '#ff8a1f'], ['Grid fins', '#3fe0c5'], ['RCS', '#bfe0ff']];
+function steerChart(series){
+  if (series.length < 2) return '';
+  const W = 320, H = 100, P = 6, tMax = series[series.length - 1][0] || 1;
+  const max = Math.max(1, ...series.map(d => (d[5] || 0) + (d[6] || 0) + (d[7] || 0)));
+  const X = t => P + (W - 2 * P) * t / tMax, Y = v => H - 8 - (H - 18) * v / max;
+  let paths = '', base = series.map(() => 0);
+  [5, 6, 7].forEach((k, j) => {
+    const top = series.map((d, i) => base[i] + (d[k] || 0));
+    const up = series.map((d, i) => X(d[0]).toFixed(1) + ',' + Y(top[i]).toFixed(1)).join(' L');
+    const down = series.map((d, i) => X(d[0]).toFixed(1) + ',' + Y(base[i]).toFixed(1)).reverse().join(' L');
+    paths += `<path d="M${up} L${down}Z" fill="${STEER[j][1]}" fill-opacity=".75"/>`;
+    base = top;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Steering force over time">${paths}
+    <text x="${W - P}" y="12" fill="#93a0b8" font-size="10" text-anchor="end">steering force · peak ${(max / 1000).toFixed(0)} kN·m</text></svg>
+    <div class="leg">${STEER.map(([n, c]) => `<span style="color:${c}">■</span> ${n}`).join(' &nbsp; ')}</div>`;
+}
+function steerShares(st){
+  const t = (st.sG || 0) + (st.sF || 0) + (st.sR || 0) || 1;
+  return [(st.sG || 0) / t, (st.sF || 0) / t, (st.sR || 0) / t];
+}
+function chart(series){
+  if (series.length < 2) return '';
+  const W = 320, H = 120, P = 6, tMax = series[series.length - 1][0] || 1;
+  const hMax = Math.max(5, ...series.map(d => d[1])), vMax = Math.max(3, ...series.map(d => Math.abs(d[4])));
+  const X = t => P + (W - 2 * P) * t / tMax, Y = (v, m) => H - 16 - (H - 30) * v / m;
+  const line = (i, m) => series.map(d => X(d[0]).toFixed(1) + ',' + Y(d[i], m).toFixed(1)).join(' ');
+  const area = 'M' + X(0) + ',' + Y(0, 1) + ' L' + line(2, 1).replace(/ /g, ' L') + ' L' + X(tMax) + ',' + Y(0, 1) + 'Z';
+  const ticks = series.filter(d => d[3]).map(d => `<rect x="${X(d[0]).toFixed(1)}" y="${H - 12}" width="1.6" height="7" fill="#bfe0ff"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Flight chart">
+    <path d="${area}" fill="rgba(255,138,31,.28)" stroke="#ff8a1f" stroke-width="1"/>
+    <polyline points="${line(1, hMax)}" fill="none" stroke="#6fb6ff" stroke-width="2"/>
+    <polyline points="${line(4, vMax)}" fill="none" stroke="#e6e6e6" stroke-width="1" stroke-dasharray="3 3"/>
+    ${ticks}
+    <text x="${W - P}" y="12" fill="#93a0b8" font-size="10" text-anchor="end">${tMax.toFixed(0)} s · top ${hMax.toFixed(0)} m</text>
+  </svg>
+  <div class="leg"><span style="color:#6fb6ff">━</span> height &nbsp; <span style="color:#ff8a1f">■</span> throttle &nbsp; <span style="color:#ccc">┅</span> down speed &nbsp; <span style="color:#bfe0ff">▮</span> RCS firing</div>`;
+}
+function buildReport(r){
+  const L = r.learner;
+  const s = r.s, st = r.st, env = r.env, d = s.done;
+  const ok = d.kind === 'target';
+  const fuelUsed = env.fuel0 - s.fuel, m0 = env.m0, mEnd = env.dry + s.fuel;
+  const twr0 = env.T / (m0 * env.g), twr1 = env.T / (mEnd * env.g);
+  const hover = mEnd * env.g / env.T;
+  const rcsGas = st.rcsTime * RCS_F / (70 * 9.81);
+  const vy = Math.max(0, -s.vy), vx = Math.abs(s.vx), tilt = Math.abs(s.a) * 180 / Math.PI, off = Math.abs(s.x - env.pad.x);
+  const tested = L ? L.flights : 0;
+  const cell = (v, k) => `<div class="cell"><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
+  const chk = (name, val, lim, pass) => `<div class="chk"><span>${esc(name)}</span><span>${esc(val)} <span style="color:var(--dim)">/ limit ${esc(lim)}</span> <i style="color:${pass ? 'var(--ok)' : 'var(--bad)'}">${pass ? '✓' : '✗'}</i></span></div>`;
+  const notes = [];
+  if (d.kind === 'stuck') notes.push(`Thrust-to-weight is ${twr0.toFixed(2)}. It must be above 1.0 to lift off.`);
+  else {
+    if (d.kind === 'target' || d.kind === 'off'){
+      notes.push(`Touchdown at ${vy.toFixed(2)} m/s down is ${Math.round((1 - vy / 2.5) * 100)}% under the leg limit of 2.5 m/s.`);
+    }
+    notes.push(`Fuel left: ${(s.fuel / 1000).toFixed(2)} t (${Math.round(s.fuel / env.fuel0 * 100)}%). ` + (s.fuel / env.fuel0 < 0.15 ? 'Very tight, a heavier rocket would run dry.' : 'Comfortable reserve.'));
+    notes.push(`The rocket got ${((1 - mEnd / m0) * 100).toFixed(1)}% lighter as it burned fuel, so thrust-to-weight rose from ${twr0.toFixed(2)} to ${twr1.toFixed(2)}.`);
+    if (hover < MIN_THR - 0.005) notes.push(`To hover it needed only ${Math.round(hover * 100)}% throttle, below the engine's 40% minimum. So it had to pulse the engine on and off (${st.starts} starts).`);
+    else notes.push(`Hover needs ${Math.round(hover * 100)}% throttle at landing weight, inside the engine's 40–100% range, so it could hover smoothly.`);
+    const gravLoss = env.g * st.burn;
+    notes.push(`Engine gave ${st.dv.toFixed(0)} m/s of total speed change (delta-v). ${gravLoss.toFixed(0)} m/s of that only fought gravity while burning.`);
+    if (env.rho) notes.push(`Strongest wind was ${st.maxWind.toFixed(1)} m/s, pushing sideways with up to ${(st.maxDrag / 1000).toFixed(1)} kN. The AI leaned into it, up to ${(st.maxTilt * 180 / Math.PI).toFixed(1)}° tilt.`);
+    else notes.push('No air here, so there is no wind and no drag. Only gravity and engine.');
+    if (!env.fins) notes.push('Grid fins were switched off, so all steering came from the engine nozzle and the RCS.');
+    else if (!env.rho) notes.push('Grid fins do nothing here: there is no air to push against. The engine and RCS did all the steering.');
+    else { const sh = steerShares(st); notes.push(`Grid fin drag took ${(st.finDragDv || 0).toFixed(1)} m/s off the rocket's speed for free (the whole body's air drag: ${(st.dragDv || 0).toFixed(1)} m/s). Steering split: grid fins ${Math.round(sh[1] * 100)}%, engine nozzle ${Math.round(sh[0] * 100)}%, RCS ${Math.round(sh[2] * 100)}%. Whenever they are out, the fins always work: their drag at the top keeps a falling rocket pointing straight, like a shuttlecock, and they tilt to steer. Both grow with speed squared, so at double the speed they push 4× harder. They steer first because they are free; the nozzle and RCS only add what the fins can't. Grid fins worked for ${(st.finTime || 0).toFixed(1)} s, up to ${((st.maxFin || 0) * 180 / Math.PI).toFixed(0)}° of 20°. They are strongest when the rocket falls fast; while it hovers slowly the air is too weak${env.rho < 0.1 ? ', and the thin Martian air makes them almost useless' : ''}. To see the difference, fly the same setup with grid fins off and compare this split.`); }
+    notes.push(`Attitude control used the engine nozzle (max ${(st.maxGim * 180 / Math.PI).toFixed(1)}° of 7°) and the RCS (${st.rcsTime.toFixed(1)} s of firing, about ${rcsGas.toFixed(0)} kg of gas).`);
+    notes.push(`Peak load on the rocket: ${st.maxG.toFixed(2)} g.`);
+  }
+  const title = { target: 'Landed on target', off: 'Landed off target', crash: 'Crashed: ' + (d.why || ''), stuck: 'Could not lift off', timeout: 'Lost control' }[d.kind];
+  $('report').innerHTML = `<button class="x" aria-label="Close report">✕</button>
+  <h2 style="color:${ok ? 'var(--ok)' : d.kind === 'off' ? '#ffc94d' : 'var(--bad)'}">${esc(title)}</h2>
+  ${d.kind === 'crash' && stopCheck() ? `<div class="sub" style="color:var(--bad);font-weight:700">${esc(stopCheck())}</div>` : ''}
+  <div class="sub">${esc(cfg.planet[0].toUpperCase() + cfg.planet.slice(1))} · ${cfg.thrust} kN · ${cfg.mass} t${startInAir() && (cfg.v0 || cfg.tilt) ? ` · start ${cfg.v0} m/s ${arrow(cfg.dir)}, tilt ${cfg.tilt}°` : ''} · flight time ${s.t.toFixed(1)} s</div>
+  <h3>FLIGHT</h3>${chart(r.series)}
+  <h3>WHO DID THE STEERING</h3>${steerChart(r.series)}
+  <div class="grid" style="margin-top:6px;grid-template-columns:repeat(3,minmax(0,1fr))">${steerShares(st).map((v, i) => `<div class="cell"><b style="color:${STEER[i][1]}">${Math.round(v * 100)}%</b><span>${STEER[i][0]}</span></div>`).join('')}</div>
+  <h3>ENGINE AND RCS</h3><div class="grid">
+    ${cell(st.starts, 'main engine starts')}${cell(st.burn.toFixed(1) + ' s', 'engine burn time')}
+    ${cell(st.burn ? Math.round(st.thrSum / st.burn * 100) + '%' : '0%', 'average throttle')}${cell(Math.round(st.maxThr * 100) + '%', 'max throttle')}
+    ${cell(st.rcsFires, 'RCS firings')}${cell(st.rcsTime.toFixed(1) + ' s', 'RCS firing time')}
+    ${cell((fuelUsed / 1000).toFixed(2) + ' t', 'fuel used')}${cell(st.dv.toFixed(0) + ' m/s', 'delta-v used')}
+    ${cell(env.fins ? ((st.maxFin || 0) * 180 / Math.PI).toFixed(1) + '°' : 'off', 'grid fin max angle')}${cell(env.fins ? (st.finTime || 0).toFixed(1) + ' s' : 'off', 'grid fins working')}
+    ${cell((st.dragDv || 0).toFixed(1) + ' m/s', 'speed taken off by air drag')}${cell(env.fins ? (st.finDragDv || 0).toFixed(1) + ' m/s' : 'off', '…of which by grid fins')}
+  </div>
+  <h3>FLIGHT PATH</h3><div class="grid">
+    ${cell(st.maxH.toFixed(1) + ' m', 'highest point')}${cell(st.maxV.toFixed(1) + ' m/s', 'top speed')}
+    ${cell((st.maxTilt * 180 / Math.PI).toFixed(1) + '°', 'max tilt')}${cell(st.maxG.toFixed(2) + ' g', 'peak g-force')}
+    ${cell(env.rho ? st.maxWind.toFixed(1) + ' m/s' : 'none', 'strongest wind')}${cell(off.toFixed(2) + ' m', 'from target centre')}
+  </div>
+  ${d.kind !== 'stuck' && d.kind !== 'timeout' ? `<h3>TOUCHDOWN CHECK</h3>
+    ${chk('Down speed', vy.toFixed(2) + ' m/s', '2.5', vy < 2.5)}
+    ${chk('Side speed', vx.toFixed(2) + ' m/s', '1.5', vx < 1.5)}
+    ${chk('Tilt', tilt.toFixed(1) + '°', '9.7°', tilt < 9.7)}
+    ${chk('Both legs on pad', ok ? 'yes' : 'no', 'yes', ok)}` : ''}
+  ${r.who === 'P' ? `<h3>MATH PILOT</h3><div class="grid">
+    ${cell(L ? L.flights.toLocaleString('en-US') : '0', 'test flights')}${cell(L ? L.moves + ' / ' + L.backs : '–', 'calculated moves / step-backs')}
+    ${cell((s.coastT || 0).toFixed(1) + ' s', 'coasting, engine off')}
+    ${cell(String(s.boosts || 0), 'correction burns')}${cell(s.ignH != null ? s.ignH.toFixed(0) + ' m' : '–', 'landing burn started at')}
+  </div><div class="sub">It recalculates the physics 50 times a second, like Falcon 9's guidance computer: where it will come down if it keeps falling, how high to start the landing burn so it stops right on the pad, and how to lean to fix any miss. Its practice is calculated too: each round it nudges every number up and down on the same test conditions, works out the slope (which way scores better), and moves all numbers that way. If a move makes things worse, it steps back and takes smaller steps.</div>${ecoDials(L)}` : `<h3>AI TRAINING</h3><div class="grid">
+    ${cell(tested.toLocaleString('en-US'), 'test flights')}${cell(L ? L.gen : 0, 'practice rounds')}
+    ${cell(L ? L.landed.toLocaleString('en-US') : 0, 'tests landed on target')}${cell(L && L.firstLand ? '#' + L.firstLand : 'never', 'first on-target landing')}
+    ${cell(L ? Math.round((L.kinds.crash || 0) / Math.max(1, tested) * 100) + '%' : '–', 'tests that crashed')}${cell(L && L.history.length ? Math.round(L.history[L.history.length - 1] * 100) + '%' : '–', 'success in last round')}
+  </div>`}
+  <h3>ENGINEERING ANALYSIS</h3><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+}
+
+// =================== AI vs AI scoring ===================
+function points(r){
+  const s = r.s, d = s.done, vy = Math.max(0, -s.vy), fuelLeft = s.fuel / r.env.fuel0;
+  const p = { land: 0, acc: 0, soft: 0, fuel: 0 };
+  if (d.kind === 'target'){
+    p.land = 50;
+    p.acc = Math.max(0, 20 - 4 * d.off);
+    p.soft = 15 * clamp(1 - vy / 2.5, 0, 1);
+    p.fuel = 15 * fuelLeft;
+  } else if (d.kind === 'off'){
+    p.land = 10; p.soft = 15 * clamp(1 - vy / 2.5, 0, 1) * 0.5;
+  }
+  p.total = p.land + p.acc + p.soft + p.fuel;
+  return p;
+}
+function scorePk(){
+  if (PK.trio) return scoreTrio();
+  const [a, b] = PK.flights, pa = points(a), pb = points(b);
+  const diff = pa.total - pb.total;
+  const win = Math.abs(diff) < 0.5 ? 'D' : diff > 0 ? a.who : b.who;
+  PK.wins[win] = (PK.wins[win] || 0) + 1;
+  PK.last = { pa, pb, win };
+  const bn = $('banner'), wa = PK.wins[a.who] || 0, wb = PK.wins[b.who] || 0, d = PK.wins.D || 0;
+  const head = win === 'D' ? 'Draw!' : win === 'H' ? 'You win round ' + PK.round + '!' : WHO[win].name + ' wins round ' + PK.round;
+  bn.innerHTML = `<span style="color:${win === 'D' ? '#fff' : `rgb(${WHO[win].rgb})`}">${head}</span><small>${WHO[a.who].short} ${pa.total.toFixed(1)} – ${pb.total.toFixed(1)} ${WHO[b.who].short} · series ${wa}–${wb}${d ? ` (${d} draw${d > 1 ? 's' : ''})` : ''}</small>`;
+  bn.classList.remove('hidden');
+  buildPkReport();
+}
+function ecoDials(Q){ // what practice changed in the Math pilot's starting numbers (Eco, or the Math pilot itself)
+  if (!Q || (Q.kind !== 'E' && Q.kind !== 'P') || !Q.best || !Q.best.u.length) return '';
+  const p = decode(Q.best.u, 'E'), who = Q.kind === 'E' ? 'Eco' : 'Math pilot';
+  const f = { ign: v => Math.round(v * 100) + '% thrust', curve: v => Math.round(v * 100) + '%', rise: v => (v * 100).toFixed(0) + ' m per 100 m', rise0: v => v.toFixed(0) + ' m',
+    hopT: v => (v * 57.3).toFixed(0) + '°', side: v => Math.round(v * 100) + '%', kx: v => v.toFixed(2), vLand: v => v.toFixed(1) + ' m/s',
+    boostK: v => v.toFixed(2), aero: v => v.toFixed(3), reach: v => v.toFixed(1) + ' s', gmax: v => (v / 9.81).toFixed(1) + ' g', stopM: v => v.toFixed(0) + ' m', hiH: v => v.toFixed(0) + ' m' };
+  const rows = PARAMS_EM.map(([n, lo, hi, lg, label]) => { const d = (p[n] - MATH_P[n]) / (hi - lo);
+    return `<tr><td>${esc(label)}</td><td>${esc(f[n](MATH_P[n]))}</td><td${Math.abs(d) > 0.08 ? ' style="color:var(--ok);font-weight:700"' : ''}>${esc(f[n](p[n]))}</td></tr>`; }).join('');
+  return `<h3>${who.toUpperCase()}'S TUNED NUMBERS (green = changed by practice)</h3>
+  <table class="pk"><tr><th></th><th>Start</th><th style="color:rgb(${WHO[Q.kind].rgb})">${who}</th></tr>${rows}</table>`;
+}
+function scoreTrio(){
+  const fs = PK.flights, ps = fs.map(points), best = Math.max(...ps.map(p => p.total));
+  const top = fs.filter((f, i) => best - ps[i].total < 0.5);
+  const win = top.length > 1 ? 'D' : top[0].who;
+  PK.wins[win] = (PK.wins[win] || 0) + 1;
+  PK.last = { ps, win };
+  const bn = $('banner'), head = win === 'D' ? 'Draw!' : WHO[win].name + ' wins round ' + PK.round;
+  bn.innerHTML = `<span style="color:${win === 'D' ? '#fff' : `rgb(${WHO[win].rgb})`}">${head}</span><small>${fs.map((f, i) => WHO[f.who].short + ' ' + ps[i].total.toFixed(1)).join(' · ')}<br>series ${fs.map(f => WHO[f.who].short + ' ' + (PK.wins[f.who] || 0)).join(' · ')}</small>`;
+  bn.classList.remove('hidden');
+  buildTrioReport();
+}
+function buildTrioReport(){
+  const fs = PK.flights, { ps, win } = PK.last, n = (v, d) => v.toFixed(d), col = w => `rgb(${WHO[w].rgb})`;
+  const cell = (v, k) => `<div class="cell"><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
+  const res = r => ({ target: 'Landed on target', off: 'Missed the pad', crash: 'Crashed', stuck: 'No lift-off', timeout: 'Lost control' })[r.s.done.kind];
+  const hdr = `<tr><th></th>${fs.map(f => `<th style="color:${col(f.who)}">${WHO[f.who].short}</th>`).join('')}</tr>`;
+  const row = (name, vals, nums, lowWins) => {
+    let bi = -1; if (nums){ const ok = nums.map(v => isFinite(v)); const pick = lowWins ? Math.min(...nums.filter((v, i) => ok[i])) : Math.max(...nums.filter((v, i) => ok[i]));
+      if (nums.filter(v => v === pick).length === 1) bi = nums.indexOf(pick); }
+    return `<tr><td>${esc(name)}</td>${vals.map((v, i) => `<td${i === bi ? ' style="color:var(--ok);font-weight:700"' : ''}>${esc(v)}</td>`).join('')}</tr>`; };
+  const P = fs.map(f => f.s), E = fs.map(f => f.env);
+  const fuelT = fs.map(f => (f.env.fuel0 - f.s.fuel) / 1000);
+  const m = fs[2].s, me = fs[2].env;
+  const head = win === 'D' ? 'Draw' : WHO[win].name + ' wins';
+  $('report').innerHTML = `<button class="x" aria-label="Close">×</button>
+  <h2 style="color:${win === 'D' ? '#fff' : col(win)}">${esc(head)} · round ${PK.round}</h2>
+  <div class="sub">Same rocket, same wind. All three practised ${PK.A.fixed} rounds × ${POP * SEEDS} test flights each: Gold and Blue by trying, the Math pilot by calculating.</div>
+  <h3>POINTS (out of 100)</h3>
+  <table class="pk">${hdr}
+    ${row('Result', fs.map(res))}
+    ${row('Total', ps.map(p => n(p.total, 1)), ps.map(p => p.total))}
+    ${row('Landing on target (50)', ps.map(p => n(p.land, 0)), ps.map(p => p.land))}
+    ${row('Accuracy (20)', ps.map(p => n(p.acc, 1)), ps.map(p => p.acc))}
+    ${row('Softness (15)', ps.map(p => n(p.soft, 1)), ps.map(p => p.soft))}
+    ${row('Fuel left (15)', ps.map(p => n(p.fuel, 1)), ps.map(p => p.fuel))}
+  </table>
+  ${chart2(fs)}
+  <h3>THIS FLIGHT</h3>
+  <table class="pk">${hdr}
+    ${row('Fuel used', fuelT.map(v => n(v, 2) + ' t'), fuelT, true)}
+    ${row('Touchdown speed', P.map(s => n(Math.max(0, -s.vy), 2) + ' m/s'), P.map(s => Math.max(0, -s.vy)), true)}
+    ${row('From target centre', fs.map(f => n(Math.abs(f.s.x - f.env.pad.x), 2) + ' m'), fs.map(f => Math.abs(f.s.x - f.env.pad.x)), true)}
+    ${row('Flight time', P.map(s => n(s.t, 1) + ' s'), P.map(s => s.t), true)}
+    ${row('Engine starts', fs.map(f => String(f.st.starts)), fs.map(f => f.st.starts), true)}
+    ${row('Engine burn time', fs.map(f => n(f.st.burn, 1) + ' s'), fs.map(f => f.st.burn), true)}
+    ${row('Steered by air, engine off', P.map(s => n(s.airSteerT || 0, 1) + ' s'), P.map(s => s.airSteerT || 0))}
+    ${row('Braking done by the air', P.map(s => airPct(s) + '%'), P.map(airPct))}
+    ${row('Wobble (average turning)', P.map(s => n(wob(s), 1) + '°/s'), P.map(wob), true)}
+    ${row('Test flights before this', [PK.A, PK.B, PK.C].map(Q => Q.flights.toLocaleString('en-US')))}
+  </table>
+  <h3>HOW THE MATH PILOT FLEW</h3>
+  <div class="grid">
+    ${cell((m.coastT || 0).toFixed(1) + ' s', 'coasting, engine off')}${cell(String(m.boosts || 0), 'correction burns')}
+    ${cell(m.ignH != null ? m.ignH.toFixed(0) + ' m' : '–', 'landing burn started at')}${cell(String(fs[2].st.starts), 'engine starts')}
+  </div>
+  ${ecoDials(PK.C)}
+  <h3>HOW EACH ONE THINKS</h3><ul>
+    <li><b style="color:${col('A')}">Blue AI</b> learns only by trying: thousands of practice flights with its own simple rule, keeping the pilots that did best at a safe, accurate landing.</li>
+    <li><b style="color:${col('B')}">Gold AI</b> also learns only by trying, but by tweaking its best pilot: each round it tests small changes to its champion and keeps any that beat it. It likes to fall fast and brake late.</li>
+    <li><b style="color:${col('P')}">Math pilot</b> practises by calculating, not guessing: each round it nudges each of its numbers up and down on the same test conditions, works out from the scores which way is better (the slope), and moves them all that way. It scores itself on the same points as this match.</li>
+    <li>Why it can lose: it plans with a simple model and doesn't know the wind gusts ahead, so it relies on correcting as it goes. The learning AIs have practised in this exact setup, gusts included.</li>
+  </ul>`;
+}
+function chart2(fs){
+  const W = 320, H = 110, P = 6;
+  const tMax = Math.max(...fs.map(f => f.series.length ? f.series[f.series.length - 1][0] : 1)) || 1;
+  const hMax = Math.max(5, ...fs.flatMap(f => f.series.map(d => d[1])));
+  const X = t => P + (W - 2 * P) * t / tMax, Y = v => H - 10 - (H - 24) * v / hMax;
+  const lines = fs.map(f => `<polyline points="${f.series.map(d => X(d[0]).toFixed(1) + ',' + Y(d[1]).toFixed(1)).join(' ')}" fill="none" stroke="rgb(${WHO[f.who].rgb})" stroke-width="2"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Height of both rockets over time">${lines}
+    <text x="${W - P}" y="12" fill="#93a0b8" font-size="10" text-anchor="end">height over ${tMax.toFixed(0)} s</text></svg>`;
+}
+function airPct(s){ return Math.round(100 * (s.dvAir || 0) / Math.max(1e-6, (s.dvAir || 0) + (s.dvEng || 0))); }
+function wob(s){ return (s.wAbs || 0) / Math.max(0.1, s.t) * 180 / Math.PI; }
+function buildPkReport(){
+  const [a, b] = PK.flights, { pa, pb, win } = PK.last;
+  const col = w => `rgb(${WHO[w].rgb})`;
+  const res = r => ({ target: 'Landed on target', off: 'Missed the pad', crash: 'Crashed', stuck: 'No lift-off', timeout: 'Lost control' })[r.s.done.kind];
+  const better = (x, y, lowWins) => x === y ? ['', ''] : (lowWins ? x < y : x > y) ? [' style="color:var(--ok);font-weight:700"', ''] : ['', ' style="color:var(--ok);font-weight:700"'];
+  const row = (name, va, vb, fa, fb, lowWins) => { const [ca, cb] = fa === undefined ? ['', ''] : better(fa, fb, lowWins);
+    return `<tr><td>${esc(name)}</td><td${ca}>${esc(va)}</td><td${cb}>${esc(vb)}</td></tr>`; };
+  const n = (v, d) => v.toFixed(d);
+  const vyA = Math.max(0, -a.s.vy), vyB = Math.max(0, -b.s.vy);
+  const offA = Math.abs(a.s.x - a.env.pad.x), offB = Math.abs(b.s.x - b.env.pad.x);
+  const fa = a.s.fuel / a.env.fuel0 * 100, fb = b.s.fuel / b.env.fuel0 * 100;
+  const lastA = a.learner ? a.learner.history.at(-1) || 0 : 0, lastB = b.learner ? b.learner.history.at(-1) || 0 : 0;
+  const head = win === 'D' ? 'Draw' : win === 'H' ? 'You win!' : WHO[win].name + ' wins';
+  const hdr = `<tr><th></th><th style="color:${col(a.who)}">${WHO[a.who].short}</th><th style="color:${col(b.who)}">${WHO[b.who].short}</th></tr>`;
+  $('report').innerHTML = `<button class="x" aria-label="Close report">✕</button>
+  <h2 style="color:${win === 'D' ? '#fff' : col(win)}">${esc(head)}</h2>
+  <div class="sub">Round ${PK.round} · same wind for both, one after the other · series ${WHO[a.who].short} ${PK.wins[a.who] || 0} – ${PK.wins[b.who] || 0} ${WHO[b.who].short}${PK.wins.D ? ' · ' + PK.wins.D + ' draws' : ''}</div>
+  <h3>POINTS (out of 100)</h3>
+  <table class="pk">${hdr}
+    ${row('Landed on target (50)', n(pa.land, 0), n(pb.land, 0), pa.land, pb.land)}
+    ${row('Accuracy (20)', n(pa.acc, 1), n(pb.acc, 1), pa.acc, pb.acc)}
+    ${row('Soft touchdown (15)', n(pa.soft, 1), n(pb.soft, 1), pa.soft, pb.soft)}
+    ${row('Fuel saved (15)', n(pa.fuel, 1), n(pb.fuel, 1), pa.fuel, pb.fuel)}
+    <tr class="tot"><td>Total</td><td style="color:${col(a.who)}">${n(pa.total, 1)}</td><td style="color:${col(b.who)}">${n(pb.total, 1)}</td></tr>
+  </table>
+  <h3>HEIGHT DURING THE FLIGHT</h3>${chart2([a, b])}
+  <h3>THIS FLIGHT</h3>
+  <table class="pk">${hdr}
+    ${row('Result', res(a), res(b))}
+    ${row('From target centre', n(offA, 2) + ' m', n(offB, 2) + ' m', offA, offB, true)}
+    ${row('Touchdown down speed', n(vyA, 2) + ' m/s', n(vyB, 2) + ' m/s', vyA, vyB, true)}
+    ${row('Fuel left', n(fa, 0) + '%', n(fb, 0) + '%', fa, fb)}
+    ${row('Flight time', n(a.s.t, 1) + ' s', n(b.s.t, 1) + ' s', a.s.t, b.s.t, true)}
+    ${row('Highest point', n(a.st.maxH, 0) + ' m', n(b.st.maxH, 0) + ' m')}
+    ${row('Main engine starts', a.st.starts, b.st.starts, a.st.starts, b.st.starts, true)}
+    ${row('RCS firings', a.st.rcsFires, b.st.rcsFires, a.st.rcsFires, b.st.rcsFires, true)}
+    ${row('Peak g-force', n(a.st.maxG, 2) + ' g', n(b.st.maxG, 2) + ' g', a.st.maxG, b.st.maxG, true)}
+    ${row('Max tilt', n(a.st.maxTilt * 57.3, 1) + '°', n(b.st.maxTilt * 57.3, 1) + '°', a.st.maxTilt, b.st.maxTilt, true)}
+  </table>
+  <h3>GRID FINS AND AIR DRAG</h3>
+  <table class="pk">${hdr}
+    ${row('Grid fins', a.env.fins ? (a.env.rho ? 'on' : 'on (no air!)') : 'off', b.env.fins ? (b.env.rho ? 'on' : 'on (no air!)') : 'off')}
+    ${row('Grid fins working', n(a.st.finTime || 0, 1) + ' s', n(b.st.finTime || 0, 1) + ' s')}
+    ${row('Grid fin max angle', n((a.st.maxFin || 0) * 57.3, 0) + '°', n((b.st.maxFin || 0) * 57.3, 0) + '°')}
+    ${row('Steering by grid fins', Math.round(steerShares(a.st)[1] * 100) + '%', Math.round(steerShares(b.st)[1] * 100) + '%', steerShares(a.st)[1], steerShares(b.st)[1])}
+    ${row('Steering by nozzle', Math.round(steerShares(a.st)[0] * 100) + '%', Math.round(steerShares(b.st)[0] * 100) + '%')}
+    ${row('Steering by RCS', Math.round(steerShares(a.st)[2] * 100) + '%', Math.round(steerShares(b.st)[2] * 100) + '%', steerShares(a.st)[2], steerShares(b.st)[2], true)}
+    ${row('Speed taken off by air drag', n(a.st.dragDv || 0, 1) + ' m/s', n(b.st.dragDv || 0, 1) + ' m/s', a.st.dragDv || 0, b.st.dragDv || 0)}
+    ${row('…of which by grid fins', n(a.st.finDragDv || 0, 1) + ' m/s', n(b.st.finDragDv || 0, 1) + ' m/s')}
+    ${row('Steered by air, engine off', n(a.s.airSteerT || 0, 1) + ' s', n(b.s.airSteerT || 0, 1) + ' s')}
+  </table>
+  <div class="sub">Like Falcon 9 and Super Heavy: when the engine is off and the rocket falls fast, the grid fins tilt the body and the air pushing on the tilted body moves the rocket sideways, so it leans the opposite way to where it would point the engine.</div>
+  ${PK.eco ? `<h3>EFFICIENCY</h3>
+  <table class="pk">${hdr}
+    ${row('Fuel used', n((a.env.fuel0 - a.s.fuel) / 1000, 2) + ' t', n((b.env.fuel0 - b.s.fuel) / 1000, 2) + ' t', a.env.fuel0 - a.s.fuel, b.env.fuel0 - b.s.fuel, true)}
+    ${row('Delta-v used', n(a.st.dv, 0) + ' m/s', n(b.st.dv, 0) + ' m/s', a.st.dv, b.st.dv, true)}
+    ${row('Lost to gravity while burning', n(a.env.g * a.st.burn, 0) + ' m/s', n(b.env.g * b.st.burn, 0) + ' m/s', a.st.burn, b.st.burn, true)}
+    ${row('Engine burn time', n(a.st.burn, 1) + ' s', n(b.st.burn, 1) + ' s', a.st.burn, b.st.burn, true)}
+    ${row('Average throttle', a.st.burn ? Math.round(a.st.thrSum / a.st.burn * 100) + '%' : '–', b.st.burn ? Math.round(b.st.thrSum / b.st.burn * 100) + '%' : '–')}
+    ${row('Braking done by the air', airPct(a.s) + '%', airPct(b.s) + '%', airPct(a.s), airPct(b.s))}
+    ${row('Wobble (average turning)', n(wob(a.s), 1) + '°/s', n(wob(b.s), 1) + '°/s', wob(a.s), wob(b.s), true)}
+  </table>
+  <h3>TRAINING (same budget: ${PK.A.fixed} rounds × ${POP * SEEDS} flights)</h3>
+  <table class="pk">${hdr}
+    ${row('Test flights', a.learner.flights.toLocaleString('en-US'), b.learner.flights.toLocaleString('en-US'))}
+    ${row('Tests landed on target', a.learner.landed.toLocaleString('en-US'), b.learner.landed.toLocaleString('en-US'), a.learner.landed, b.learner.landed)}
+    ${row('Success in last round', Math.round(lastA * 100) + '%', Math.round(lastB * 100) + '%', lastA, lastB)}
+  </table>
+  ${ecoDials(a.learner)}
+  <h3>WHY ECO SAVES FUEL</h3><ul>
+    <li><b style="color:${col('E')}">Eco AI</b> is the Math pilot plus practice. Every flight it calculates its way down exactly like the Math pilot: where it will fall, when to light the landing burn, how to lean. But the Math pilot's rule-of-thumb numbers (like "light the burn when stopping needs 70% thrust") are only good guesses. Eco practises with 30 versions of those numbers each round, keeps the 6 that landed on the least fuel and the smoothest ride, and learns from them. A miss always scores worse than any landing.</li>
+    <li>The cheapest brake is the air. When the engine is off, drag and the grid fins slow and steer the rocket for free. So the routes that win fall with the engine off for as long as possible. Here the air did ${airPct(a.s)}% of Eco's braking. That's small because this field is only 180 m tall and the rocket is heavy, so it never falls fast enough for strong drag. Drag grows with speed squared, so try a fast air start (100+ m/s) to see the air do more.</li>
+    <li>Every second the engine burns, it fights gravity: on Earth that wastes 9.8 m/s of speed each second. So Eco finds its own route that keeps the engine burning as little as possible. Often it does a quick hop: one strong push, coast or fall with little or no thrust, then brake hard and late with a short burn, a "suicide burn". That is why real Falcon 9 boosters land this way.</li>
+    <li>The cost: hard braking leaves less room for error, so touchdowns are usually a bit harder and less centred. The match points give fuel only 15 of 100, so Eco can save the most fuel and still lose on points.</li>
+  </ul>` : PK.smooth ? `<h3>ROUTE</h3>
+  <table class="pk">${hdr}
+    ${row('Distance flown', n(a.s.path || 0, 0) + ' m', n(b.s.path || 0, 0) + ' m', a.s.path || 0, b.s.path || 0, true)}
+    ${row('Straight line start → target', n(Math.hypot(cfg.pad.x - cfg.start.x, cfg.pad.y - cfg.start.y), 0) + ' m', '')}
+    ${row('Wobble (average turning)', n(wob(a.s), 1) + '°/s', n(wob(b.s), 1) + '°/s', wob(a.s), wob(b.s), true)}
+    ${row('Flight time', n(a.s.t, 1) + ' s', n(b.s.t, 1) + ' s', a.s.t, b.s.t, true)}
+    ${row('Fuel used', n((a.env.fuel0 - a.s.fuel) / 1000, 2) + ' t', n((b.env.fuel0 - b.s.fuel) / 1000, 2) + ' t', a.env.fuel0 - a.s.fuel, b.env.fuel0 - b.s.fuel, true)}
+    ${row('Steered by air, engine off', n(a.s.airSteerT || 0, 1) + ' s', n(b.s.airSteerT || 0, 1) + ' s')}
+  </table>
+  <h3>TRAINING (same budget: ${PK.A.fixed} rounds × ${POP * SEEDS} flights)</h3>
+  <table class="pk">${hdr}
+    ${row('Test flights', a.learner.flights.toLocaleString('en-US'), b.learner.flights.toLocaleString('en-US'))}
+    ${row('Tests landed on target', a.learner.landed.toLocaleString('en-US'), b.learner.landed.toLocaleString('en-US'), a.learner.landed, b.learner.landed)}
+    ${row('Success in last round', Math.round(lastA * 100) + '%', Math.round(lastB * 100) + '%', lastA, lastB)}
+  </table>
+  <h3>HOW SMOOTH AI PICKS ITS ROUTE</h3><ul>
+    <li><b style="color:${col('S')}">Smooth AI</b> plans a whole route. A few dials bend a curve from the rocket to a point above the target, then it drops straight down. Each round, 30 pilots try 30 different curves. Among the ones that land, it keeps the shortest route with the least wobbling and the fewest throttle jumps. Fuel hardly counts.</li>
+    <li>The shortest route is not always a straight line. Gravity pulls the rocket down the whole time, and braking needs room, so the winning curve is usually the straightest one it can still brake on.</li>
+  </ul>` : PK.route ? `<h3>YOUR ROUTE</h3>
+  <table class="pk">${hdr}
+    ${row('Average distance from your route', n(a.s.devN ? a.s.dev / a.s.devN : 0, 1) + ' m', '–')}
+    ${row('Your route length', n(ROUTE.len, 0) + ' m', '–')}
+  </table>
+  <h3>TRAINING (same budget: ${PK.A.fixed} rounds × ${POP * SEEDS} flights)</h3>
+  <table class="pk">${hdr}
+    ${row('Test flights', a.learner.flights.toLocaleString('en-US'), b.learner.flights.toLocaleString('en-US'))}
+    ${row('Tests landed on target', a.learner.landed.toLocaleString('en-US'), b.learner.landed.toLocaleString('en-US'), a.learner.landed, b.learner.landed)}
+    ${row('First on-target landing', a.learner.firstLand ? '#' + a.learner.firstLand : 'never', b.learner.firstLand ? '#' + b.learner.firstLand : 'never', a.learner.firstLand || 1e9, b.learner.firstLand || 1e9, true)}
+    ${row('Success in last round', Math.round(lastA * 100) + '%', Math.round(lastB * 100) + '%', lastA, lastB)}
+  </table>
+  <h3>HOW THEY THINK</h3><ul>
+    <li><b style="color:${col('R')}">Route AI</b> learns the same way as Blue (a crowd of 30 pilots, keep the best 6). But it is scored on two things: landing well, and staying close to the pink route you drew. It flies by looking a few metres ahead along your route and steering toward that point. Near the end of the route it switches to landing mode.</li>
+    <li><b style="color:${col('A')}">Blue AI</b> ignores your route and picks its own path. It usually climbs a little, flies straight across, then slows down steadily onto the pad.</li>
+    <li>The points only count the landing, so a long or wild route costs fuel and time. That is the price of flying your way!</li>
+  </ul>` : PK.human ? `<h3>TRAINING</h3>
+  <table class="pk">${hdr}
+    ${row('Practice flights before the match', 'none, live!', b.learner.flights.toLocaleString('en-US'))}
+    ${row('Practice flights that landed', '–', b.learner.landed.toLocaleString('en-US'))}
+  </table>
+  <h3>HOW THE AI FLIES</h3><ul>
+    <li><b style="color:${col('A')}">Blue AI</b> practised ${b.learner.flights.toLocaleString('en-US')} times in random wind before facing you. It climbs, leans toward the target, then slows down steadily as it gets closer to the ground.</li>
+    <li>You both flew the same rocket in exactly the same wind. Tip: be over the pad before you start coming down, and keep the down speed under 2.5 m/s at the end.</li>
+  </ul>` : `<h3>TRAINING (same budget: ${PK.A.fixed} rounds × ${POP * SEEDS} flights)</h3>
+  <table class="pk">${hdr}
+    ${row('Test flights', a.learner.flights.toLocaleString('en-US'), b.learner.flights.toLocaleString('en-US'))}
+    ${row('Tests landed on target', a.learner.landed.toLocaleString('en-US'), b.learner.landed.toLocaleString('en-US'), a.learner.landed, b.learner.landed)}
+    ${row('First on-target landing', a.learner.firstLand ? '#' + a.learner.firstLand : 'never', b.learner.firstLand ? '#' + b.learner.firstLand : 'never', a.learner.firstLand || 1e9, b.learner.firstLand || 1e9, true)}
+    ${row('Success in last round', Math.round(lastA * 100) + '%', Math.round(lastB * 100) + '%', lastA, lastB)}
+  </table>
+  <h3>HOW THEY THINK</h3><ul>
+    <li><b style="color:${col('A')}">Blue AI</b> learns as a crowd: each round it tries 30 different pilots, keeps the best 6 and averages them into the next generation. When landing it slows down steadily as it gets closer to the ground.</li>
+    <li><b style="color:${col('B')}">Gold AI</b> learns by tweaking a champion: each round it makes 29 small variations of its best pilot. If one beats the champion, it becomes the new champion and Gold takes bigger steps. If not, Gold searches more carefully. If it hasn't landed and stops improving for 6 rounds, it starts over from a fresh random pilot. When landing it falls fast and brakes late, like a real Falcon 9 "suicide burn".</li>
+  </ul>`}`;
+}
+
+function advance(r, dt){
+  if (r.s.done) return false;
+  r.acc += dt * speedMul;
+  while (r.acc >= DT && !r.s.done){
+    step(r.env, r.s, r.p); r.acc -= DT;
+    track(r);
+    if (Math.round(r.s.t / DT) % 5 === 0) r.trail.push(r.s.x, r.s.y + LEG_Y);
+  }
+  if (r.s.done){ r.s.thr = 0; r.s.rcs = 0; return true; }
+  return false;
+}
+function drawPath(r, rgb, a){
+  if (r.trail.length < 4) return;
+  ctx.strokeStyle = `rgba(${rgb || '255,255,255'},${a})`; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+  ctx.beginPath(); ctx.moveTo(sx(r.trail[0]), sy(r.trail[1]));
+  for (let i = 2; i < r.trail.length; i += 2) ctx.lineTo(sx(r.trail[i]), sy(r.trail[i + 1]));
+  ctx.stroke(); ctx.setLineDash([]);
+  const n = r.trail.length; ctx.fillStyle = `rgba(${rgb || '255,255,255'},${a + 0.3})`;
+  ctx.beginPath(); ctx.arc(sx(r.trail[n - 2]), sy(r.trail[n - 1]), 3, 0, 7); ctx.fill();
+}
+function drawFlight(r, dt, rgb, label){
+  const s = r.s;
+  drawPath(r, rgb, rgb ? .5 : .25);
+  burstParticles(r);
+  drawParticles(r, dt);
+  const crashed = s.done && s.done.kind === 'crash';
+  if (!crashed || r.parts.length > 40) drawRocket(s.x, s.y, s.a, s.thr, s.gim, s.rcs, crashed ? 0.45 : 1, WHO[r.who].skin, s.fin, !s.done && s.tq && s.tq[1] > 3000);
+  if (label){
+    ctx.font = '700 12px Barlow,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = `rgb(${rgb})`;
+    ctx.fillText(label, sx(s.x), sy(s.y + 9.5));
+  }
+}
+function drawSteerMeter(r, x, y){ // live: how hard each part is steering right now
+  const st = r.st, v = [st.lG || 0, st.lF || 0, st.lR || 0];
+  st.peak = Math.max(st.peak || 0, ...v); const max = Math.max(5000, st.peak);
+  const w = 178, h = 3 * 16 + 24;
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+  ctx.font = '700 11px Barlow,sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#9aa6bd'; ctx.fillText('STEERING NOW', x + 10, y + 15);
+  STEER.forEach(([n, c], i) => {
+    const yy = y + 22 + i * 16;
+    ctx.fillStyle = '#9aa6bd'; ctx.font = '600 11px Barlow,sans-serif'; ctx.fillText(n, x + 10, yy + 9);
+    ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fillRect(x + 88, yy + 1, 80, 9);
+    ctx.fillStyle = c; ctx.fillRect(x + 88, yy + 1, 80 * Math.min(1, v[i] / max), 9);
+  });
+}
+function flightRows(r){
+  const s = r.s, ca = Math.cos(s.a), fuelPct = s.fuel / r.env.fuel0, low = (s.y + LEG_Y * ca) - surface(r.env, s.x) < 6;
+  return { s, fuelPct, low, h: Math.max(0, (s.y + LEG_Y * ca) - r.env.pad.y) };
+}
+
+let last = performance.now(), T = 0;
+function frame(now){
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (mode === 'learn'){
+    if (PK && PK.human){
+      if (!PK.A.done && learnWork(PK.A, 12, 2)){ PK.A.done = true; startPkFlight(); }
+    } else if (PK){
+      if (!PK.A.done) PK.A.done = learnWork(PK.A, 6, 2);
+      if (!PK.B.done) PK.B.done = learnWork(PK.B, 6, 2);
+      if (PK.C && !PK.C.done) PK.C.done = learnWork(PK.C, 6, 2);
+      if (PK.A.done && PK.B.done && (!PK.C || PK.C.done)) startPkFlight();
+    } else if (L){ if (learnWork(L, 12, 2)) startReplay(); }
+  }
+  let windNow = PLANETS[cfg.planet].rho ? cfg.wind + Math.sin(T * 0.5) * 1.5 : 0;
+  const r = replay, pkF = mode === 'replay' && PK && PK.flights;
+  if (r){
+    if (advance(r, dt)){
+      showBanner(r.s.done); buildReport(r);
+      const me = r; setTimeout(() => { if (replay === me && mode === 'replay'){ $('report').classList.remove('hidden'); $('rep').classList.remove('hidden'); } }, 1800);
+    }
+    windNow = r.s.windNow;
+  }
+  if (pkF){
+    // take turns: Blue flies first, then Gold
+    const cur = pkF[PK.turn];
+    advance(cur, dt);
+    if (PK.turn < pkF.length - 1 && cur.s.done){
+      if (!PK.wait){
+        const k = cur.s.done.kind, txt = k === 'target' ? 'landed on target' : k === 'off' ? 'missed the pad' : 'crashed';
+        const bn = $('banner'); const nxt = WHO[pkF[PK.turn + 1].who];
+        bn.innerHTML = `<span style="color:rgb(${WHO[cur.who].rgb})">${WHO[cur.who].name} ${txt}</span><small>${nxt.name}'s turn next${PK.human ? ', same wind' : ''}</small>`; bn.classList.remove('hidden');
+      }
+      PK.wait += dt;
+      if (PK.wait > 2){ PK.turn++; PK.wait = 0; $('banner').classList.add('hidden'); $('pilot').classList.add('hidden'); }
+    }
+    if (!PK.scored && pkF.every(f => f.s.done)){
+      PK.scored = true; scorePk();
+      const me = pkF; setTimeout(() => { if (PK && PK.flights === me && mode === 'replay'){ $('report').classList.remove('hidden'); $('rep').classList.remove('hidden'); } }, 2200);
+    }
+    windNow = pkF[PK.turn].s.windNow;
+  }
+  const flying = mode === 'replay' ? (pkF ? [pkF[PK.turn]] : r ? [r] : []) : [];
+  const humanFlying = flying.length && flying[0].who === 'H';
+  const want = humanFlying ? clampCam({ x: flying[0].s.x, y: flying[0].s.y + 5, s: Math.max(fitView().s, Math.min(6, CW / 110)) }) : flying.length ? followView(flying) : fitView();
+  let k = Math.min(1, dt * (flying.length ? 2.5 : 6));
+  // a fast rocket can outrun the smooth camera: if it is near the screen edge, catch up quickly
+  for (const f of flying){ const px = CW / 2 + (f.s.x - cam.x) * cam.s, py = CH / 2 - (f.s.y - cam.y) * cam.s;
+    if (px < 40 || px > CW - 40 || py < 40 || py > CH - groundPx() - 10) k = Math.max(k, Math.min(1, dt * 30));
+    if (Math.hypot(f.s.vx, f.s.vy) * speedMul > 250) k = 1; } // very fast (or sped-up) flight: lock the camera on the rocket
+  cam.x += (want.x - cam.x) * k; cam.y += (want.y - cam.y) * k; cam.s += (want.s - cam.s) * k;
+  applyCam();
+  drawBg();
+  drawPad(T, windNow);
+  if (mode === 'learn'){
+    if (PK && PK.human){ drawTrails(PK.A.oldTrails, 0.12); drawTrails(PK.A.trails, 0.45); }
+    else if (PK){
+      const ca = WHO[PK.A.kind].rgb, cb = WHO[PK.B.kind].rgb;
+      drawTrails(PK.A.oldTrails, 0.1, ca); drawTrails(PK.B.oldTrails, 0.1, cb);
+      drawTrails(PK.A.trails, 0.4, ca); drawTrails(PK.B.trails, 0.4, cb);
+    } else if (L){ drawTrails(L.oldTrails, 0.12); drawTrails(L.trails, 0.45); }
+  }
+  if (ROUTE && (mode === 'draw' || (PK && PK.route))){ // your route
+    ctx.strokeStyle = 'rgba(255,110,150,.95)'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); ctx.lineCap = 'round';
+    ctx.beginPath(); ROUTE.pts.forEach(([x, y], i) => i ? ctx.lineTo(sx(x), sy(y)) : ctx.moveTo(sx(x), sy(y))); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (mode === 'edit' || mode === 'learn' || mode === 'draw'){
+    const air = startInAir(), ta = air ? cfg.tilt * Math.PI / 180 : 0;
+    drawRocket(cfg.start.x - LEG_Y * Math.sin(ta), cfg.start.y - LEG_Y * Math.cos(ta), ta, 0, 0, 0);
+    if (air && cfg.v0 > 0){ // start velocity arrow
+      const d = cfg.dir * Math.PI / 180, len = 8 + cfg.v0 * 0.6;
+      const x0 = sx(cfg.start.x), y0 = sy(cfg.start.y + 4.6), x1 = x0 + Math.sin(d) * len * S * 0.5, y1 = y0 - Math.cos(d) * len * S * 0.5;
+      ctx.strokeStyle = '#7fd4ff'; ctx.fillStyle = '#7fd4ff'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      const ang = Math.atan2(y1 - y0, x1 - x0);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - 9 * Math.cos(ang - 0.45), y1 - 9 * Math.sin(ang - 0.45)); ctx.lineTo(x1 - 9 * Math.cos(ang + 0.45), y1 - 9 * Math.sin(ang + 0.45)); ctx.fill();
+    }
+    if (mode === 'edit'){ // the rocket is tiny on a phone: ring it, and show its position above the finger
+      const rx = sx(cfg.start.x), ry = sy(cfg.start.y + 4.6), rr = Math.max(18, S * 9);
+      ctx.strokeStyle = drag === 'rocket' ? 'rgba(127,212,255,.95)' : 'rgba(127,212,255,.55)'; ctx.lineWidth = drag === 'rocket' ? 2.5 : 1.5;
+      ctx.beginPath(); ctx.arc(rx, ry, rr, 0, 7); ctx.stroke();
+      if (drag === 'rocket'){
+        const txt = `${Math.round(cfg.start.x)} m  ·  height ${Math.round(cfg.start.y)} m`;
+        ctx.font = '600 13px Barlow,sans-serif'; const tw = ctx.measureText(txt).width + 18;
+        const bx = clamp(rx - tw / 2, 6, CW - tw - 6), by = Math.max(4, ry - rr - 70);
+        ctx.fillStyle = 'rgba(10,20,40,.85)'; ctx.beginPath(); ctx.roundRect(bx, by, tw, 24, 12); ctx.fill();
+        ctx.fillStyle = '#7fd4ff'; ctx.textAlign = 'center'; ctx.fillText(txt, bx + tw / 2, by + 16.5); ctx.textAlign = 'left';
+      }
+    }
+    if (mode === 'edit' || mode === 'draw'){
+      ctx.strokeStyle = 'rgba(255,204,0,.85)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(sx(cfg.pad.x), sy(cfg.pad.y) - S * 4, S * 5, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  if (r){
+    drawFlight(r, dt);
+    const { s, fuelPct, low, h } = flightRows(r);
+    const y0 = mode === 'replay' && !$('banner').classList.contains('hidden') && CW < 600 ? 62 : 8;
+    const rows = [
+      ['Height', h.toFixed(1) + ' m'],
+      ['Down speed', Math.max(0, -s.vy).toFixed(1) + ' m/s', s.vy < -2.5 && low ? '#ff8080' : '#fff'],
+      ['To target', Math.abs(r.env.pad.x - s.x).toFixed(1) + ' m'],
+      ['Fuel', Math.round(fuelPct * 100) + '%', fuelPct < 0.15 ? '#ff8080' : '#fff'],
+    ];
+    if (showDet) rows.push(
+      ['Time', s.t.toFixed(1) + ' s'],
+      ['Side speed', Math.abs(s.vx).toFixed(1) + ' m/s', Math.abs(s.vx) > 1.5 && low ? '#ff8080' : '#fff'],
+      ['Tilt', (s.a * 180 / Math.PI).toFixed(1) + '°'],
+      ['Throttle', Math.round(s.thr * 100) + '%'],
+      ['Wind', r.env.rho ? (s.windNow < 0 ? '← ' : '→ ') + Math.abs(s.windNow).toFixed(1) + ' m/s' : 'none']);
+    const yb = panelText(rows, 10, y0);
+    if (showDet && !r.s.done) drawSteerMeter(r, 10, yb + 6);
+  }
+  if (pkF){
+    pkF.forEach((f, i) => { if (i === PK.turn) drawFlight(f, dt, WHO[f.who].rgb, WHO[f.who].name); else if (i < PK.turn) drawPath(f, WHO[f.who].rgb, 0.35); });
+    const colY = { L: 8, R: 54, M: 8 }, wide = CW >= 3 * 188 + 30;
+    pkF.forEach((f, i) => {
+      const { s, fuelPct, low, h } = flightRows(f), W = WHO[f.who];
+      const col = i === 1 ? 'R' : i === 2 && wide ? 'M' : 'L', bx = col === 'R' ? CW - 188 : col === 'M' ? CW / 2 - 89 : 10;
+      const st = i > PK.turn ? ['Waiting', '#93a0b8'] : s.done ? { target: ['Landed ✓', '#3fd17a'], off: ['Missed pad', '#ffc94d'] }[s.done.kind] || ['Crashed', '#ff6b6b'] : ['Flying', '#fff'];
+      const yb = panelText([
+        [W.name, st[0], st[1]],
+        ['Height', h.toFixed(1) + ' m'],
+        ['Down speed', Math.max(0, -s.vy).toFixed(1) + ' m/s', s.vy < -2.5 && low ? '#ff8080' : '#fff'],
+        ['Fuel', Math.round(fuelPct * 100) + '%'],
+        ...(showDet ? [['To target', Math.abs(f.env.pad.x - s.x).toFixed(1) + ' m'], ['Tilt', (s.a * 180 / Math.PI).toFixed(1) + '°']] : []),
+        ...(f.who === 'H' && i === PK.turn ? [
+          ['Side speed', (s.vx < 0 ? '← ' : '→ ') + Math.abs(s.vx).toFixed(1) + ' m/s', Math.abs(s.vx) > 1.5 && low ? '#ff8080' : '#fff'],
+          ['Tilt', (s.a * 180 / Math.PI).toFixed(1) + '°'],
+          ['Wind', f.env.rho ? (s.windNow < 0 ? '← ' : '→ ') + Math.abs(s.windNow).toFixed(1) + ' m/s' : 'none'],
+          ['Target is', f.env.pad.x > s.x ? '→ right' : '← left'],
+        ] : []),
+      ], bx, colY[col], `rgb(${W.rgb})`);
+      colY[col] = yb + 6;
+      if (showDet && i === PK.turn && !s.done){ drawSteerMeter(f, bx, yb + 6); colY[col] += 78; }
+    });
+  }
+  const chased = mode === 'replay' ? (pkF ? pkF[PK.turn] : r) : null;
+  if (chased && !chased.s.done){ // arrow to the target when it is off screen
+    const px = sx(cfg.pad.x), py = sy(cfg.pad.y);
+    if (px < 0 || px > CW || py < 0 || py > CH - groundPx() + 6){
+      const r0 = chased.s, dx = cfg.pad.x - r0.x, dy = cfg.pad.y - (r0.y + LEG_Y);
+      const ax = CW / 2, ay = CH - groundPx() - 30, ang = Math.atan2(-dy, dx);
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.roundRect(ax - 70, ay - 16, 140, 32, 16); ctx.fill();
+      ctx.save(); ctx.translate(ax - 48, ay); ctx.rotate(ang);
+      ctx.strokeStyle = ctx.fillStyle = '#ffcc00'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(4, 0); ctx.stroke(); ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(2, -7); ctx.lineTo(2, 7); ctx.fill(); ctx.restore();
+      ctx.fillStyle = '#ffcc00'; ctx.font = '700 14px Barlow,sans-serif'; ctx.textAlign = 'center';
+      const dd = Math.hypot(dx, dy); ctx.fillText('target ' + (dd >= 1000 ? (dd / 1000).toFixed(2) + ' km' : Math.round(dd) + ' m'), ax + 10, ay + 5); ctx.textAlign = 'left';
+    }
+  }
+  if (mode === 'learn'){
+    if (PK && PK.human) drawLearnHud(PK.A, 10, 8, ['Blue AI', 'practising first', `rgb(${WHO.A.rgb})`]);
+    else if (PK && PK.smooth){ drawLearnHud(PK.A, 10, 8, ['Smooth AI', 'shortest route', `rgb(${WHO.S.rgb})`]); drawLearnHud(PK.B, CW - 188, 8, ['Blue AI', 'normal', `rgb(${WHO.A.rgb})`]); }
+    else if (PK && PK.trio){ drawLearnHud(PK.A, 10, 8, ['Gold AI', 'champion tweaker', `rgb(${WHO.B.rgb})`]); drawLearnHud(PK.B, CW - 188, 8, ['Blue AI', 'crowd learner', `rgb(${WHO.A.rgb})`]);
+      drawLearnHud(PK.C, CW / 2 - 89, 150, ['Math pilot', 'calculated tuning', `rgb(${WHO.P.rgb})`]); }
+    else if (PK && PK.eco){ drawLearnHud(PK.A, 10, 8, ['Eco AI', 'math + practice', `rgb(${WHO.E.rgb})`]); drawLearnHud(PK.B, CW - 188, 8, ['Blue AI', 'normal', `rgb(${WHO.A.rgb})`]); }
+    else if (PK && PK.route){ drawLearnHud(PK.A, 10, 8, ['Route AI', 'learning your route', `rgb(${WHO.R.rgb})`]); drawLearnHud(PK.B, CW - 188, 8, ['Blue AI', 'its own way', `rgb(${WHO.A.rgb})`]); }
+    else if (PK){ drawLearnHud(PK.A, 10, 8, ['Blue AI', 'crowd learner', `rgb(${WHO.A.rgb})`]); drawLearnHud(PK.B, CW - 188, 8, ['Gold AI', 'champion tweaker', `rgb(${WHO.B.rgb})`]); }
+    else if (L) drawLearnHud(L, 10, 8, L.kind === 'P' ? ['Math pilot', 'calculated tuning', `rgb(${WHO.P.rgb})`] : undefined);
+  }
+  requestAnimationFrame(frame);
+}
+
+// =================== remember the setup in this browser ===================
+function save(){ try { localStorage.setItem('rocketLanderCfg', JSON.stringify(cfg)); } catch(e){} }
+try { const c = JSON.parse(localStorage.getItem('rocketLanderCfg') || 'null'); if (c && c.start && c.pad && PLANETS[c.planet]) Object.assign(cfg, c); } catch(e){}
+for (const id of ['thrust', 'mass', 'wind', 'v0', 'dir', 'tilt', 'prac']) if (cfg[id] !== undefined) $(id).value = cfg[id];
+for (const b of $('planet').children) b.classList.toggle('on', b.dataset.p === cfg.planet);
+for (const b of $('fins').children) b.classList.toggle('on', b.dataset.f === (cfg.fins === false ? '0' : '1'));
+
+new ResizeObserver(resize).observe(cv);
+resize(); refreshLabels(); setMode('edit');
+requestAnimationFrame(frame);
+window.__lander = { cam, trace: (u, kind, seed) => { const env = makeEnv(seed), p = decode(u, kind), s = initState(env); const out = []; let k = 0; while (!s.done){ step(env, s, p); if (k++ % 25 === 0) out.push([s.t.toFixed(1), s.x.toFixed(1), s.y.toFixed(1), s.vy.toFixed(1), s.a.toFixed(2), s.thr.toFixed(2), s.committed ? 1 : 0].join(' ')); } out.push(JSON.stringify(s.done)); return out; },
+  runPkSync: () => { const A = newLearn(), B = newClimb(); A.fixed = B.fixed = pkRounds(); startGen(A); startClimbGen(B);
+    while (!learnWork(A, 1e9, 1e9)); while (!learnWork(B, 1e9, 1e9));
+    const o = {}; for (const [k, Q] of [['A', A], ['B', B]]){ let n = 0; for (let i = 0; i < 20; i++) if (simulate(Q.best.u, i * 7919 + 13, null, k).kind === 'target') n++; o[k] = Q.landed + '/' + n; } return o; },
+  cfg, simulate, PARAMS, start: () => $('learn').click(), startPk: () => $('pk').click(), getL: () => L, getReplay: () => replay, getPK: () => PK };
+}
+</script>
+</body>
+</html>
