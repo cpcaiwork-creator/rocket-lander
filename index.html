@@ -100,7 +100,7 @@ button:focus-visible{outline:2px solid #9fc3ff;outline-offset:2px}
       <div id="lean"><button id="leanL" aria-label="Lean left">◀</button><button id="leanR" aria-label="Lean right">▶</button></div>
       <div id="thrBox"><div id="thrBar"><div id="thrFill"></div><div id="thrMin"></div></div><div id="thrTxt">0%</div></div>
     </div>
-    <div id="ver">v28</div>
+    <div id="ver">v29</div>
   </div>
   <div id="panel">
     <div id="setup">
@@ -161,7 +161,7 @@ const GIMBAL_MAX = 7 * Math.PI / 180, GIMBAL_RATE = 25 * Math.PI / 180;
 const RCS_F = 12000, RCS_ARM = 5.6;       // side thrusters near the top
 const FIN_A = 4.5, FIN_K = 3.0, FIN_ARM = 5.6, FIN_MAX = 20 * Math.PI / 180, FIN_RATE = 90 * Math.PI / 180; // 4 grid fins near the top
 const MIN_THR = 0.4, ISP = 282, FUEL_FRAC = 0.25;
-const PAD_W = 16;
+const PAD_W = 16, GATE_H = 30; // final approach: below GATE_H above the pad it must already be over the pad and come straight down
 const PLANETS = {
   earth:{g:9.81, rho:1.2},
   mars:{g:3.71, rho:0.02},
@@ -365,32 +365,34 @@ function controlP(p, s, env){
   const V = Math.hypot(s.vx, s.vy), rho = env.rho * Math.exp(-Math.max(0, s.y) / 8500);
   const k = p.ign === undefined ? MATH_P : p, vLand = k.vLand;
   const fallT = (vy, hh) => (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * Math.max(hh, 0)))) / g; // engine off, time to reach pad height
+  // straight-down rule: until it is over the pad, plan to stop at the final-approach height above it, not at the pad
+  const nearPad = Math.abs(dx) <= PAD_W / 2 - 2 && Math.abs(s.vx) < 2.5, hE = h - (nearPad ? 0 : GATE_H + 6);
   if (!s.ph){
     // need a hop? (on the ground, or below / beside the target with nowhere to fall to)
     const miss = Math.abs(s.x + s.vx * fallT(s.vy, h) - env.pad.x);   // where it would land if it just fell
     s.ph = Math.abs(dx) > PAD_W / 2 - 3 && (!s.lifted || h < 3 || miss > 15 + 0.3 * h) ? 'hop' : 'coast';
-    s.hopRise = Math.max(k.rise0, Math.abs(dx) * k.rise) + Math.max(0, env.pad.y - legY);
+    s.hopRise = Math.max(k.rise0, Math.abs(dx) * k.rise, GATE_H + 12) + Math.max(0, env.pad.y - legY);
     s.ignH = null; s.boosts = 0; s.coastT = 0;
   }
   let ax = 0, ay = 0, tilt = 0, thr = 0, tMax = 0.45; // side thrusters are weak, so never lean far over
   if (s.ph === 'hop'){
     // burn up and toward the pad until, with the engine off, the arc would come down on the pad and high enough
-    const apex = legY + Math.max(0, s.vy) ** 2 / (2 * g), xLand = s.x + s.vx * (fallT(s.vy, h) + k.reach);
+    const apex = legY + Math.max(0, s.vy) ** 2 / (2 * g), xLand = s.x + s.vx * (fallT(s.vy, h - GATE_H) + k.reach);
     const reach = Math.sign(dx) * (xLand - env.pad.x) > -1, high = apex - env.pad.y >= s.hopRise;
     if (reach && high) s.ph = 'coast';
     else { const ang = reach ? 0 : high ? 0.45 : k.hopT; tilt = Math.sign(dx) * ang; thr = 1; }
   }
   // the burn needed to stop 1.5 m above the pad, then step down gently
-  const hb = Math.max(h - 1.5, 0.3);
+  const hb = Math.max(hE - 1.5, 0.3);
   const aReq = s.vy < -vLand ? (s.vy * s.vy - vLand * vLand) / (2 * hb) : 0;
   if (s.ph === 'coast' || s.ph === 'boost'){
     // sideways speed the landing burn can still kill before reaching the pad: v = √(2·a·distance)
-    const aHb = k.side * (g + k.ign * Math.max(aNet, 0)) * Math.tan(0.25);
+    const aHb = k.side * Math.min(g + k.ign * Math.max(aNet, 0), 1.5 * g) * Math.tan(0.25);
     const vxProf = Math.sign(dx) * Math.sqrt(2 * aHb * Math.abs(dx));
     const sideT = Math.abs(s.vx - vxProf) / aHb + 1.5;                       // seconds of burn needed to fix sideways speed
     // start the landing burn when it takes ~70% of full thrust to stop in time, or earlier if sideways speed needs it
     // (fast and high: also check with the look-ahead, because air drag will do much of the braking first)
-    let ign = s.vy < 0 && aNet > 0 && (aReq >= Math.min(k.ign * aNet, k.gmax) || (h < 400 && fallT(s.vy, h) < sideT));
+    let ign = s.vy < 0 && aNet > 0 && (aReq >= Math.min(k.ign * aNet, k.gmax) || (h < 400 && fallT(s.vy, h - GATE_H) < sideT));
     if (ign && V > 60 && h > 60){
       if (!s.nextCheck || s.t >= s.nextCheck){
         s.stopH = lookAhead(env, s, m, g + Math.min(k.ign * aNet, k.gmax), vLand, true).h; s.nextCheck = s.t + (s.stopH > 2000 ? 1 : 0.1);
@@ -399,7 +401,7 @@ function controlP(p, s, env){
     }
     if (ign){ s.ph = 'land'; s.ignH = h; }
     else {
-      let tFall = fallT(s.vy, h), vxDes = Math.abs(vxProf) < Math.abs(dx / Math.max(1, tFall)) ? vxProf : dx / Math.max(1, tFall);
+      let tFall = fallT(s.vy, h - GATE_H), vxDes = Math.abs(vxProf) < Math.abs(dx / Math.max(1, tFall)) ? vxProf : dx / Math.max(1, tFall);
       if (h > 400 && rho){ // high up the air changes the path a lot: aim with the look-ahead instead
         if (!s.nextFall || s.t >= s.nextFall){ s.fall = lookAhead(env, s, m, 0, vLand, false); s.nextFall = s.t + 0.5; }
         tFall = s.fall.t; vxDes = s.vx - (s.fall.x - env.pad.x) / Math.max(5, tFall);
@@ -429,11 +431,12 @@ function controlP(p, s, env){
   } else if (s.ph === 'land'){
     // follow the braking curve: the speed you can still stop from at 70% thrust, shrinking to a gentle 1.2 m/s at the pad
     const over = Math.abs(dx) < PAD_W / 2 - LEG_X - 1.5; // both legs safely on the pad
-    let vyT = -Math.sqrt(vLand * vLand + 2 * Math.min(k.curve * Math.max(aNet, 0.5), k.gmax) * Math.max(h - 1.5, 0));
-    if (!over && h < 10) vyT = Math.max(vyT, 0.6 * (6 - h)); // not over the pad yet: don't sink below 6 m above it
+    let vyT = -Math.sqrt(vLand * vLand + 2 * Math.min(k.curve * Math.max(aNet, 0.5), k.gmax) * Math.max(hE - 1.5, 0));
+    if (!nearPad && hE < 1.5) vyT = Math.min(1.5, 0.6 * (1.5 - hE)); // not over the pad yet and down at the final-approach height: hover there
+    else if (nearPad && h < GATE_H + 40) vyT = Math.max(vyT, -(vLand + 0.3 * Math.max(0, h - 1.5))); // final approach: a calm, straight descent
     if (over && h < 4 && Math.abs(s.vx) > 0.8) vyT = Math.max(vyT, -0.3);           // still sliding: pause just above the pad
     const aDragUp = (s.dragF || 0) / m * Math.max(0, -s.vy) / Math.max(1, V); // air drag already braking
-    ay = g + (s.vy < -vLand && h > 1.5 && (over || h > 10) ? Math.max(0, aReq - aDragUp) : 0) + 2 * (vyT - s.vy);
+    ay = g + (s.vy < -vLand && hE > 1.5 ? Math.max(0, aReq - aDragUp) : 0) + 2 * (vyT - s.vy);
     // sideways: follow a speed that shrinks to zero exactly at the pad (√(2·a·d)), and to zero near the ground
     ay = Math.max(ay, 0.2 * g);
     const aH = k.side * Math.min(ay, 1.5 * g) * Math.tan(0.25); // plan sideways moves on near-hover thrust, not the brief hard braking
@@ -442,7 +445,7 @@ function controlP(p, s, env){
     // the rocket takes ~0.5 s to change its lean, so steer for where its sideways speed will be by then
     const vxSoon = h < 8 && over ? s.vx + env.T * s.thr / m * Math.sin(s.a) * 0.5 : s.vx;
     ax = k.kx * (vxDes - vxSoon);
-    tMax = h < 6 && over ? 0.08 + 0.22 * Math.max(0, h) / 6 : 0.3;
+    tMax = h < 6 && over ? 0.08 + 0.07 * Math.max(0, h) / 6 : nearPad && h < GATE_H + 40 ? 0.15 : 0.3; // final approach: stay nearly upright
   }
   if (ax || ay){
     ax = clamp(ax, -Math.abs(ay) * Math.tan(tMax), Math.abs(ay) * Math.tan(tMax));
@@ -609,6 +612,10 @@ function step(env, s, p){
     if (d <= 0){ if (i < 2) legHit++; else bodyHit = true; }
   }
   if (!s.lifted){ if (allClear) s.lifted = true; else return; }
+  { // straight-down rule: like a real booster, the last GATE_H metres must be straight down onto the pad, no sliding over
+    const hp = s.y + LEG_Y * ca - env.pad.y;
+    if (s.vy < -0.3 && hp > 0.3 && hp < GATE_H && Math.abs(s.x - env.pad.x) > PAD_W / 2) s.notStraight = true;
+  }
   if (legHit || bodyHit){
     const speed = Math.hypot(s.vx, s.vy);
     const soft = !bodyHit && s.vy > -2.5 && Math.abs(s.vx) < 1.5 && Math.abs(s.a) < 0.17 && Math.abs(s.w) < 0.35;
@@ -616,7 +623,7 @@ function step(env, s, p){
     const inPad = x => Math.abs(x - env.pad.x) <= PAD_W / 2;
     const off = Math.abs(s.x - env.pad.x), legY = s.y + LEG_Y * ca;
     const onPadLevel = Math.abs(legY - env.pad.y) < 1.5;
-    if (soft && inPad(lx1) && inPad(lx2) && onPadLevel) s.done = {kind:'target', off, speed};
+    if (soft && inPad(lx1) && inPad(lx2) && onPadLevel) s.done = s.notStraight ? {kind:'off', off, speed, notStraight:true} : {kind:'target', off, speed};
     else if (soft && env.pad.y > 0 && (inPad(lx1) || inPad(lx2)) && onPadLevel) s.done = {kind:'crash', why:'Fell off the edge', speed, off};
     else if (soft) s.done = {kind:'off', off, speed};
     else s.done = {kind:'crash', speed, off,
@@ -1171,7 +1178,7 @@ function showBanner(d){
   const b = $('banner');
   const txt = {
     target: ['Landed on target', `${d.off.toFixed(1)} m from centre · touchdown ${d.speed.toFixed(1)} m/s`, 'var(--ok)'],
-    off: ['Landed, but missed the target', `${d.off.toFixed(0)} m away`, '#ffc94d'],
+    off: d.notStraight ? ['Landed, but not straight down', `It slid over to the pad in the last ${GATE_H} m`, '#ffc94d'] : ['Landed, but missed the target', `${d.off.toFixed(0)} m away`, '#ffc94d'],
     crash: ['Crashed', d.why, 'var(--bad)'],
     stuck: ['Could not lift off', 'Add thrust or reduce weight', 'var(--bad)'],
     timeout: ['Lost control', 'Flew away or ran out of time', 'var(--bad)'],
@@ -1223,6 +1230,13 @@ function drawBg(){
 
 function drawPad(t, windNow){
   const p = cfg.pad, x0 = sx(p.x - PAD_W / 2), x1 = sx(p.x + PAD_W / 2), y = sy(p.y), th = Math.max(4, S * 1.2);
+  { // the final-approach column: the last 30 m must be straight down inside it
+    const yg = sy(p.y + GATE_H);
+    const gr = ctx.createLinearGradient(0, yg, 0, y); gr.addColorStop(0, 'rgba(120,220,255,0)'); gr.addColorStop(1, 'rgba(120,220,255,0.10)');
+    ctx.fillStyle = gr; ctx.fillRect(x0, yg, x1 - x0, y - yg);
+    ctx.save(); ctx.setLineDash([4, 5]); ctx.strokeStyle = 'rgba(120,220,255,0.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0, yg); ctx.moveTo(x1, y); ctx.lineTo(x1, yg); ctx.stroke(); ctx.restore();
+  }
   if (p.y > 0){ // steel tower
     const tw = (x1 - x0) * 0.55, tx = sx(p.x) - tw / 2;
     ctx.strokeStyle = '#6d7685'; ctx.lineWidth = Math.max(1.5, S * 0.35);
@@ -1510,7 +1524,7 @@ function buildReport(r){
     notes.push(`Attitude control used the engine nozzle (max ${(st.maxGim * 180 / Math.PI).toFixed(1)}° of 7°) and the RCS (${st.rcsTime.toFixed(1)} s of firing, about ${rcsGas.toFixed(0)} kg of gas).`);
     notes.push(`Peak load on the rocket: ${st.maxG.toFixed(2)} g.`);
   }
-  const title = { target: 'Landed on target', off: 'Landed off target', crash: 'Crashed: ' + (d.why || ''), stuck: 'Could not lift off', timeout: 'Lost control' }[d.kind];
+  const title = { target: 'Landed on target', off: d.notStraight ? 'Not straight down onto the pad' : 'Landed off target', crash: 'Crashed: ' + (d.why || ''), stuck: 'Could not lift off', timeout: 'Lost control' }[d.kind];
   $('report').innerHTML = `<button class="x" aria-label="Close report">✕</button>
   <h2 style="color:${ok ? 'var(--ok)' : d.kind === 'off' ? '#ffc94d' : 'var(--bad)'}">${esc(title)}</h2>
   ${d.kind === 'crash' && stopCheck() ? `<div class="sub" style="color:var(--bad);font-weight:700">${esc(stopCheck())}</div>` : ''}
@@ -1601,7 +1615,7 @@ function scoreTrio(){
 function buildTrioReport(){
   const fs = PK.flights, { ps, win } = PK.last, n = (v, d) => v.toFixed(d), col = w => `rgb(${WHO[w].rgb})`;
   const cell = (v, k) => `<div class="cell"><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
-  const res = r => ({ target: 'Landed on target', off: 'Missed the pad', crash: 'Crashed', stuck: 'No lift-off', timeout: 'Lost control' })[r.s.done.kind];
+  const res = r => ({ target: 'Landed on target', off: r.s.done.notStraight ? 'Slid onto pad' : 'Missed the pad', crash: 'Crashed', stuck: 'No lift-off', timeout: 'Lost control' })[r.s.done.kind];
   const hdr = `<tr><th></th>${fs.map(f => `<th style="color:${col(f.who)}">${WHO[f.who].short}</th>`).join('')}</tr>`;
   const row = (name, vals, nums, lowWins) => {
     let bi = -1; if (nums){ const ok = nums.map(v => isFinite(v)); const pick = lowWins ? Math.min(...nums.filter((v, i) => ok[i])) : Math.max(...nums.filter((v, i) => ok[i]));
@@ -1664,7 +1678,7 @@ function wob(s){ return (s.wAbs || 0) / Math.max(0.1, s.t) * 180 / Math.PI; }
 function buildPkReport(){
   const [a, b] = PK.flights, { pa, pb, win } = PK.last;
   const col = w => `rgb(${WHO[w].rgb})`;
-  const res = r => ({ target: 'Landed on target', off: 'Missed the pad', crash: 'Crashed', stuck: 'No lift-off', timeout: 'Lost control' })[r.s.done.kind];
+  const res = r => ({ target: 'Landed on target', off: r.s.done.notStraight ? 'Slid onto pad' : 'Missed the pad', crash: 'Crashed', stuck: 'No lift-off', timeout: 'Lost control' })[r.s.done.kind];
   const better = (x, y, lowWins) => x === y ? ['', ''] : (lowWins ? x < y : x > y) ? [' style="color:var(--ok);font-weight:700"', ''] : ['', ' style="color:var(--ok);font-weight:700"'];
   const row = (name, va, vb, fa, fb, lowWins) => { const [ca, cb] = fa === undefined ? ['', ''] : better(fa, fb, lowWins);
     return `<tr><td>${esc(name)}</td><td${ca}>${esc(va)}</td><td${cb}>${esc(vb)}</td></tr>`; };
